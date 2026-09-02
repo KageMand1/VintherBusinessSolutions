@@ -1,77 +1,532 @@
 <!DOCTYPE html>
 <html lang="da">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vinther Business Solutions</title>
-    <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vinther Business Solutions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#FDF8ED;
+    --ink:#20302B;
+    --coral:#F0553A;
+    --mustard:#F0B429;
+    --teal:#1F7A6C;
+    --plum:#8B3A62;
+    --line: rgba(32,48,43,0.14);
+  }
+ 
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Work Sans', sans-serif;
+    font-size:17px;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.display{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:600;
+    line-height:1.08;
+    margin:0;
+  }
+  a{color:inherit;}
+  img{max-width:100%;display:block;}
+  .wrap{
+    max-width:1100px;
+    margin:0 auto;
+    padding:0 32px;
+  }
+  :focus-visible{
+    outline:3px solid var(--coral);
+    outline-offset:3px;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important; transition:none !important;}
+  }
+ 
+  /* NAV */
+  header{
+    position:sticky;
+    top:0;
+    z-index:50;
+    background:var(--paper);
+    border-bottom:1px solid var(--line);
+  }
+  nav.wrap{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding-top:20px;
+    padding-bottom:20px;
+  }
+  .logo{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size:20px;
+    letter-spacing:-0.01em;
+    display:flex;
+    align-items:baseline;
+    gap:2px;
+  }
+  .logo span{color:var(--coral);}
+  .navlinks{
+    display:flex;
+    gap:36px;
+    font-size:15px;
+    font-weight:500;
+  }
+  .navlinks a{
+    text-decoration:none;
+    position:relative;
+    padding-bottom:4px;
+  }
+  .navlinks a::after{
+    content:"";
+    position:absolute;
+    left:0; right:0; bottom:0;
+    height:2px;
+    background:var(--coral);
+    transform:scaleX(0);
+    transform-origin:left;
+    transition:transform .2s ease;
+  }
+  .navlinks a:hover::after{transform:scaleX(1);}
+  .navcta{
+    background:var(--ink);
+    color:var(--paper);
+    text-decoration:none;
+    padding:10px 20px;
+    border-radius:100px;
+    font-size:14px;
+    font-weight:600;
+  }
+  .burger{display:none;}
+ 
+  @media (max-width:760px){
+    .navlinks{display:none;}
+    .navcta{display:none;}
+  }
+ 
+  /* HERO */
+  .hero{
+    padding:76px 0 60px;
+    position:relative;
+    overflow:hidden;
+  }
+  .hero .wrap{
+    display:grid;
+    grid-template-columns:1.15fr 0.85fr;
+    gap:40px;
+    align-items:center;
+  }
+  .eyebrow-note{
+    display:inline-block;
+    background:var(--mustard);
+    color:var(--ink);
+    padding:6px 14px;
+    border-radius:100px;
+    font-size:14px;
+    font-weight:600;
+    margin-bottom:22px;
+    transform:rotate(-2deg);
+  }
+  .hero h1{
+    font-size:clamp(38px, 5.2vw, 60px);
+    max-width:12ch;
+    letter-spacing:-0.01em;
+  }
+  .hero h1 em{
+    font-style:normal;
+    color:var(--coral);
+  }
+  .hero p.lede{
+    max-width:46ch;
+    margin-top:22px;
+    font-size:18px;
+    color:rgba(32,48,43,0.82);
+  }
+  .hero-ctas{
+    margin-top:32px;
+    display:flex;
+    gap:16px;
+    flex-wrap:wrap;
+  }
+  .btn{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:14px 26px;
+    border-radius:100px;
+    font-weight:600;
+    font-size:15px;
+    text-decoration:none;
+    border:2px solid var(--ink);
+    cursor:pointer;
+  }
+  .btn-solid{
+    background:var(--ink);
+    color:var(--paper);
+  }
+  .btn-solid:hover{background:var(--coral); border-color:var(--coral);}
+  .btn-outline{
+    background:transparent;
+    color:var(--ink);
+  }
+  .btn-outline:hover{background:var(--ink); color:var(--paper);}
+ 
+  .hero-art{
+    position:relative;
+    aspect-ratio:1/1;
+  }
+ 
+  /* ABOUT */
+  .about{
+    padding:90px 0;
+    border-top:1px solid var(--line);
+  }
+  .about .wrap{
+    display:grid;
+    grid-template-columns:0.9fr 1.1fr;
+    gap:60px;
+    align-items:start;
+  }
+  .about h2{
+    font-size:clamp(28px,3.4vw,38px);
+    max-width:11ch;
+  }
+  .about-copy p{
+    margin:0 0 18px;
+    max-width:56ch;
+    font-size:17px;
+  }
+  .about-copy p:last-child{margin-bottom:0;}
+  .quote-tag{
+    margin-top:26px;
+    padding-left:18px;
+    border-left:3px solid var(--mustard);
+    font-family:'Space Grotesk', sans-serif;
+    font-size:19px;
+    max-width:44ch;
+    color:var(--ink);
+  }
+ 
+  /* SERVICES */
+  .services{
+    border-top:1px solid var(--line);
+  }
+  .services-head{
+    padding:80px 0 10px;
+  }
+  .services-head h2{
+    font-size:clamp(28px,3.4vw,38px);
+    max-width:14ch;
+  }
+  .services-head p{
+    max-width:52ch;
+    margin-top:16px;
+    color:rgba(32,48,43,0.8);
+  }
+  .service-row{
+    border-top:1px solid var(--line);
+  }
+  .service-row .wrap{
+    display:grid;
+    grid-template-columns:1.5fr 2fr;
+    gap:40px;
+    padding:52px 0;
+    align-items:center;
+  }
+  .service-row:nth-child(1){background:transparent;}
+  .service-row:nth-child(2) .swatch{background:var(--coral);}
+  .service-row:nth-child(3) .swatch{background:var(--teal);}
+  .service-row:nth-child(4) .swatch{background:var(--plum);}
+  .service-left{
+    display:flex;
+    align-items:center;
+    gap:20px;
+  }
+  .swatch{
+    width:14px;
+    height:64px;
+    border-radius:6px;
+    background:var(--mustard);
+    flex-shrink:0;
+  }
+  .service-left h3{
+    font-size:24px;
+  }
+  .service-row p{
+    margin:0;
+    max-width:56ch;
+    color:rgba(32,48,43,0.85);
+  }
+  @media (max-width:760px){
+    .service-row .wrap{grid-template-columns:1fr; gap:18px; padding:34px 0;}
+  }
+ 
+  /* WHY / STRIP */
+  .strip{
+    background:var(--ink);
+    color:var(--paper);
+    padding:70px 0;
+  }
+  .strip .wrap{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:40px;
+  }
+  .strip-item .num{
+    font-family:'Space Grotesk', sans-serif;
+    font-size:40px;
+    font-weight:700;
+    color:var(--mustard);
+  }
+  .strip-item p{
+    margin-top:10px;
+    color:rgba(253,248,237,0.82);
+    max-width:30ch;
+  }
+  @media (max-width:760px){
+    .strip .wrap{grid-template-columns:1fr; gap:32px;}
+  }
+ 
+  /* CONTACT */
+  .contact{
+    padding:90px 0;
+  }
+  .contact .wrap{
+    display:grid;
+    grid-template-columns:0.9fr 1.1fr;
+    gap:60px;
+  }
+  .contact h2{
+    font-size:clamp(28px,3.4vw,38px);
+    max-width:11ch;
+  }
+  .contact-info{
+    margin-top:24px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+    font-size:16px;
+  }
+  .contact-info a{text-decoration:none; border-bottom:1px solid var(--line);}
+  form{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:36px;
+  }
+  .field{
+    margin-bottom:20px;
+  }
+  .field label{
+    display:block;
+    font-size:14px;
+    font-weight:600;
+    margin-bottom:8px;
+  }
+  .field input, .field textarea{
+    width:100%;
+    padding:13px 14px;
+    border-radius:10px;
+    border:1.5px solid var(--line);
+    font-family:'Work Sans', sans-serif;
+    font-size:15px;
+    background:var(--paper);
+  }
+  .field input:focus, .field textarea:focus{
+    border-color:var(--coral);
+    outline:none;
+  }
+  .field textarea{min-height:110px; resize:vertical;}
+  .form-msg{
+    margin-top:16px;
+    font-size:14px;
+    font-weight:600;
+    color:var(--teal);
+    display:none;
+  }
+  @media (max-width:760px){
+    .about .wrap, .contact .wrap{grid-template-columns:1fr;}
+    form{padding:26px;}
+  }
+ 
+  footer{
+    border-top:1px solid var(--line);
+    padding:30px 0;
+  }
+  footer .wrap{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:12px;
+    font-size:14px;
+    color:rgba(32,48,43,0.7);
+  }
+</style>
 </head>
 <body>
-    <!-- Header -->
-    <header>
-        <h1>Vinther Business Solutions</h1>
-        <p>Professionelle løsninger til små virksomheder</p>
-        <nav>
-            <ul>
-                <li><a href="#about">Om os</a></li>
-                <li><a href="#services">Services</a></li>
-                <li><a href="#contact">Kontakt</a></li>
-            </ul>
-        </nav>
-    </header>
- <!-- Hero Image -->
-    <section id="hero">
-        <img src="Billeder og videoer/Hero-Image.jpg" alt="Vinther Business Solutions billede" class="hero-image">
-    <!-- About Section -->
-   
-        
-        <section id="about">
-        <h2>Om os</h2>
-        <p>Velkommen til Vinther Business Solutions, hvor vi tilbyder skræddersyede løsninger til små virksomheder. Vores mål er at hjælpe dig med at navigere i markedet og finde succes gennem dybdegående analyser og indsigt.</p>
-    </section>
  
-
-        <h2>Velkommen til professionel rådgivning for små virksomheder</h2>
-    </section>
-    <!-- Services Section -->
-    <section id="services">
-        <h2>Vores Services</h2>
-        <div class="service">
-            <h3>Markedsanalyser</h3>
-            <p>Få indsigt i markedstendenser og kundeadfærd for at skabe en solid strategi.</p>
-        </div>
-        <div class="service">
-            <h3>Konkurrenceanalyser</h3>
-            <p>Forstå dine konkurrenter og identificer dine unikke styrker på markedet.</p>
-        </div>
-        <div class="service">
-            <h3>Andre Løsninger</h3>
-            <p>Vi tilbyder også skræddersyede løsninger tilpasset dine specifikke behov.</p>
-        </div>
-    </section>
-
-    <!-- Contact Section -->
-    <section id="contact">
-        <h2>Kontakt</h2>
-        <p>Kontakt os i dag for at høre mere om, hvordan vi kan hjælpe din virksomhed.</p>
-        <form action="send_email.php" method="POST">
-            <label for="name">Navn:</label>
-            <input type="text" id="name" name="name" required>
-        
-            <label for="email">Email:</label>
-            <input type="email" id="email" name="email" required>
-        
-            <label for="message">Besked:</label>
-            <textarea id="message" name="message" rows="4" required></textarea>
-        
-            <button type="submit">Send Besked</button>
-        </form>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-        <p>&copy; 2024 Vinther Business Solutions. Alle rettigheder forbeholdes.</p>
-    </footer>
+<header>
+  <nav class="wrap">
+    <div class="logo">Vinther<span>.</span></div>
+    <div class="navlinks">
+      <a href="#about">Om os</a>
+      <a href="#services">Services</a>
+      <a href="#contact">Kontakt</a>
+    </div>
+    <a href="#contact" class="navcta">Book en snak</a>
+  </nav>
+</header>
+ 
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow-note">Rådgivning med hjertet med</span>
+      <h1>Vi gør erhvervsrådgivning til noget, man <em>glæder</em> sig til.</h1>
+      <p class="lede">Vinther Business Solutions hjælper små virksomheder med at forstå deres marked, deres konkurrenter og deres næste skridt — over en kop kaffe og uden bullshit-bingo.</p>
+      <div class="hero-ctas">
+        <a href="#contact" class="btn btn-solid">Book en uforpligtende snak</a>
+        <a href="#services" class="btn btn-outline">Se hvad vi laver</a>
+      </div>
+    </div>
+    <div class="hero-art">
+      <svg viewBox="0 0 420 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Illustration af graf, kaffekop og pil der peger opad">
+        <path d="M210 20 C310 10 400 90 400 200 C400 310 320 400 210 400 C100 400 20 320 20 210 C20 100 110 30 210 20 Z" fill="var(--mustard)" opacity="0.9"/>
+        <g transform="translate(70,120)">
+          <rect x="0" y="150" width="34" height="70" rx="6" fill="var(--paper)"/>
+          <rect x="50" y="100" width="34" height="120" rx="6" fill="var(--coral)"/>
+          <rect x="100" y="60" width="34" height="160" rx="6" fill="var(--ink)"/>
+          <rect x="150" y="20" width="34" height="200" rx="6" fill="var(--teal)"/>
+          <path d="M0 140 L50 90 L100 50 L150 5" stroke="var(--ink)" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M130 5 L150 5 L150 25" stroke="var(--ink)" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g transform="translate(255,255)">
+          <path d="M0 20 Q0 0 20 0 L60 0 Q80 0 80 20 L80 40 Q80 60 60 60 L30 60 L14 76 L14 60 L20 60 Q0 60 0 40 Z" fill="var(--paper)" stroke="var(--ink)" stroke-width="4"/>
+          <path d="M18 22 L62 22 M18 36 L48 36" stroke="var(--coral)" stroke-width="5" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+ 
+<section class="about" id="about">
+  <div class="wrap">
+    <h2>Om Vinther</h2>
+    <div class="about-copy">
+      <p>Vinther Business Solutions startede med en simpel idé: rådgivning til små virksomheder behøver ikke lyde som en powerpoint fra et konsulenthus med 40 etager. Vi tror på grundig analyse, klar tale og at man godt kan grine undervejs.</p>
+      <p>Vi dykker ned i dit marked og dine konkurrenter, og kommer ud på den anden side med noget, du faktisk kan bruge til noget — ikke en rapport, der samler støv.</p>
+      <p class="quote-tag">"Vi laver ikke rådgivning for rådgivningens skyld. Vi laver den, fordi vi gerne vil se din virksomhed lykkes."</p>
+    </div>
+  </div>
+</section>
+ 
+<section class="services" id="services">
+  <div class="wrap services-head">
+    <h2>Det kan vi hjælpe med</h2>
+    <p>Tre ting, vi er rigtig gode til — og som giver dig et bedre grundlag at træffe beslutninger på.</p>
+  </div>
+ 
+  <div class="service-row">
+    <div class="wrap">
+      <div class="service-left">
+        <div class="swatch"></div>
+        <h3>Markedsanalyser</h3>
+      </div>
+      <p>Vi kortlægger markedstendenser og kundeadfærd, så du ved, hvor efterspørgslen bevæger sig hen — før dine konkurrenter gør.</p>
+    </div>
+  </div>
+ 
+  <div class="service-row">
+    <div class="wrap">
+      <div class="service-left">
+        <div class="swatch"></div>
+        <h3>Konkurrenceanalyser</h3>
+      </div>
+      <p>Vi ser nærmere på dem, du kæmper mod, og finder ud af, hvor dine unikke styrker gør den største forskel.</p>
+    </div>
+  </div>
+ 
+  <div class="service-row">
+    <div class="wrap">
+      <div class="service-left">
+        <div class="swatch"></div>
+        <h3>Skræddersyede løsninger</h3>
+      </div>
+      <p>Ingen virksomhed passer i en skabelon. Vi bygger anbefalinger, der tager udgangspunkt i din situation, dit budget og dine ambitioner.</p>
+    </div>
+  </div>
+</section>
+ 
+<section class="strip">
+  <div class="wrap">
+    <div class="strip-item">
+      <div class="num">10+</div>
+      <p>år med at hjælpe små virksomheder videre</p>
+    </div>
+    <div class="strip-item">
+      <div class="num">100%</div>
+      <p>skræddersyet — ingen skabeloner fra hylden</p>
+    </div>
+    <div class="strip-item">
+      <div class="num">1</div>
+      <p>kop kaffe inkluderet ved hvert møde</p>
+    </div>
+  </div>
+</section>
+ 
+<section class="contact" id="contact">
+  <div class="wrap">
+    <div>
+      <h2>Lad os tage en snak</h2>
+      <p style="margin-top:16px; max-width:44ch; color:rgba(32,48,43,0.82);">Fortæl os lidt om din virksomhed, så vender vi tilbage inden for én arbejdsdag.</p>
+      <div class="contact-info">
+        <a href="mailto:kontakt@vintherbusiness.dk">kontakt@vintherbusiness.dk</a>
+        <a href="tel:+4512345678">+45 12 34 56 78</a>
+        <span>Hverdage kl. 9–16</span>
+      </div>
+    </div>
+    <form id="contactForm">
+      <div class="field">
+        <label for="name">Navn</label>
+        <input id="name" name="name" type="text" required placeholder="Dit navn">
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" required placeholder="dig@firma.dk">
+      </div>
+      <div class="field">
+        <label for="message">Besked</label>
+        <textarea id="message" name="message" required placeholder="Fortæl kort om din virksomhed og hvad du har brug for hjælp til"></textarea>
+      </div>
+      <button type="submit" class="btn btn-solid" style="width:100%; justify-content:center;">Send besked</button>
+      <p class="form-msg" id="formMsg">Tak! Vi vender tilbage hurtigst muligt.</p>
+    </form>
+  </div>
+</section>
+ 
+<footer>
+  <div class="wrap">
+    <span>© 2026 Vinther Business Solutions</span>
+    <span>Lavet med hygge i Danmark</span>
+  </div>
+</footer>
+ 
+<script>
+  document.getElementById('contactForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    document.getElementById('formMsg').style.display = 'block';
+    this.reset();
+  });
+</script>
+ 
 </body>
-
 </html>
