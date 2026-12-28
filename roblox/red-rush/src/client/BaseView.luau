@@ -20,12 +20,12 @@ BaseView.WALKERS = 6
 
 local GROW_SECONDS = 0.4
 local SPOTS: { [string]: Vector3 } = {
-	mine = Vector3.new(-8.5, 0, -8),
-	barracks = Vector3.new(8.5, 0, -8),
-	lab = Vector3.new(-8.5, 0, 8),
-	workshop = Vector3.new(8.5, 0, 8),
+	mine = Vector3.new(-8.5, 0, -9),
+	barracks = Vector3.new(8.5, 0, -9),
+	lab = Vector3.new(-8.5, 0, 9),
+	workshop = Vector3.new(8.5, 0, 9),
 }
-local NAMES: { [string]: string } = { mine = "GOLD MINE", barracks = "BARRACKS", lab = "LAB", workshop = "WORKSHOP" }
+local NAMES: { [string]: string } = { mine = "MINE", barracks = "BARRACKS", lab = "LAB", workshop = "WORKSHOP" }
 
 local STONE = Color3.fromRGB(196, 192, 190)
 local ROCK = Color3.fromRGB(122, 116, 130)
@@ -103,20 +103,20 @@ function BUILD.barracks(add, step)
 	if step >= 3 then
 		add(Vector3.new(2.4, 6.4, 2.4), at(3, 3.2, -1), STONE)
 		add(Vector3.new(3, 0.7, 3), at(3, 6.6, -1), BLUE)
-		add(Vector3.new(0.3, 4, 0.3), at(3, 8.8, -1), WHITE)
-		add(Vector3.new(2, 1.2, 0.2), at(4.1, 10, -1), GOLD)
+		add(Vector3.new(0.3, 2.4, 0.3), at(3, 8, -1), WHITE)
+		add(Vector3.new(1.6, 1, 0.2), at(2.2, 8.7, -1), GOLD)
 	end
 end
 
 function BUILD.lab(add, step)
-	local height = 3 + step
+	local height = 2.2 + step * 0.7
 	add(Vector3.new(0.8, 6.4, 6.4), at(0, 0.4, 0) * UPRIGHT, STONE, "cylinder")
 	add(Vector3.new(height, 5, 5), at(0, height / 2 + 0.4, 0) * UPRIGHT, WALL, "cylinder")
 	add(Vector3.new(0.7, 5.6, 5.6), at(0, height + 0.5, 0) * UPRIGHT, PURPLE, "cylinder")
 	add(Vector3.one * 4.6, at(0, height + 0.9, 0), GLASS, "ball")
 	add(Vector3.new(1.4, 2.2, 0.4), at(0, 1.5, 2.4), PURPLE)
-	add(Vector3.new(0.25, 2.4, 0.25), at(0, height + 4.2, 0), STONE)
-	add(Vector3.one * 0.9, at(0, height + 5.4, 0), GOLD, "ball", true)
+	add(Vector3.new(0.25, 1, 0.25), at(0, height + 3.5, 0), STONE)
+	add(Vector3.one * 0.9, at(0, height + 4.2, 0), GOLD, "ball", true)
 	if step >= 2 then
 		add(Vector3.new(3, 1.7, 1.7), at(3.2, 1.8, 1) * UPRIGHT, Color3.fromRGB(110, 240, 130), "cylinder", true)
 		add(Vector3.new(0.5, 2.1, 2.1), at(3.2, 0.3, 1) * UPRIGHT, DARK, "cylinder")
@@ -254,8 +254,8 @@ local function new(parent: Instance)
 	for _, name in Config.Base.order do
 		local anchor = Figures.part(folder, Vector3.one * 0.2, WHITE)
 		anchor.Transparency = 1
-		anchor.CFrame = CFrame.new(BaseView.ORIGIN + SPOTS[name] + Vector3.new(0, 0.6, 5.6))
-		local gui, label = Figures.label(anchor, 9, 1.7, 0)
+		anchor.CFrame = CFrame.new(BaseView.ORIGIN + SPOTS[name] * Vector3.new(0.92, 1, 1) + Vector3.new(0, 0.6, 5.2))
+		local gui, label = Figures.label(anchor, 7.6, 1.5, 0)
 		table.insert(self.labels, gui)
 		self.buildings[name] = { level = -1, age = GROW_SECONDS, pieces = {}, label = label }
 	end

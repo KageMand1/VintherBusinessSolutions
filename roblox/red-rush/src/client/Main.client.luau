@@ -195,6 +195,10 @@ local function stepRun(current: Sim.Sim, dt: number)
 	ui:updatePicks(Sim.pickCharge(current), Sim.canPick(current, "tower"), Sim.canPick(current, "soldiers"))
 end
 
+stage.onCoins = function(position, count)
+	ui:coinsFrom(position, count)
+end
+
 -- Hints and the selected button follow whatever the player is using right now.
 local function updateInputKind()
 	local preferred = UserInputService.PreferredInput
@@ -253,6 +257,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	stage:updateCamera(dt)
+	ui:animate(dt)
 end)
 
 -- The server can be slow to load a save, so keep asking.

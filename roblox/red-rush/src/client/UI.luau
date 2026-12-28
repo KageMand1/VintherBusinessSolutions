@@ -48,6 +48,9 @@ export type UI = {
 	tick: (self: UI) -> (),
 	toast: (self: UI, text: string) -> (),
 	setBusy: (self: UI, busy: boolean) -> (),
+	-- Star coins fly from a place in the world to the counter of the run.
+	coinsFrom: (self: UI, position: Vector3, count: number) -> (),
+	animate: (self: UI, dt: number) -> (), -- call once per frame
 	setInput: (self: UI, kind: InputKind) -> (),
 	press: (self: UI) -> (), -- the big green button of the open screen
 	back: (self: UI) -> (), -- closes the daily reward if it is open
@@ -66,7 +69,11 @@ type Card = {
 local DESIGN_WIDTH = 390
 local DESIGN_HEIGHT = 500 -- the least height every screen fits in
 local COLUMN_WIDTH = 480 -- menus never get wider than this
+local WIDE_WIDTH = 880 -- on a computer the menus spread out this far
+local WIDE_ASPECT = 1.15 -- screens wider than this count as wide
 local TOPBAR_HEIGHT = 58
+local FLYING_COINS = 40
+local COIN_SECONDS = 0.8
 
 -- Icon, name and effect of each building in the base.
 type BuildingStyle = { icon: string, title: string, pitch: string, effect: (profile: Economy.Profile) -> string }
@@ -230,9 +237,11 @@ end
 -- A dark pill with an icon and a number. Returns the pill and the number label.
 local function pill(props: { [string]: any }, icon: string): (Frame, TextLabel)
 	local value = label({ Position = UDim2.fromOffset(40, 4), Size = UDim2.new(1, -48, 1, -8) })
+	local picture = Icons.new(icon, UDim2.fromOffset(-5, -5), UDim2.fromOffset(44, 44))
+	picture.Name = "Icon"
 	local frame = box({ BackgroundColor3 = INK, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(116, 34) }, {
 		corner(17),
-		Icons.new(icon, UDim2.fromOffset(-5, -5), UDim2.fromOffset(44, 44)),
+		picture,
 		value,
 	})
 	for key, property in props do
@@ -266,12 +275,19 @@ function UI.new(callbacks: Callbacks): UI
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 
 	-- Layers sit below the Roblox topbar.
-	local layers: { { frame: Frame, scale: UIScale, maxWidth: number } } = {}
-	local function layer(maxWidth: number, zIndex: number): Frame
+	local layers: { { frame: Frame, scale: UIScale, maxWidth: number, wideWidth: number } } = {}
+	local wide = false
+	local uiScale = 1
+	local arrangers: { () -> () } = {} -- place things again after a switch between tall and wide
+	local function arrange(place: () -> ())
+		table.insert(arrangers, place)
+		place()
+	end
+	local function layer(maxWidth: number, zIndex: number, wideWidth: number?): Frame
 		local scale: UIScale = make("UIScale", {})
 		local frame = box({ AnchorPoint = Vector2.new(0.5, 0), ZIndex = zIndex }, { scale })
 		frame.Parent = gui
-		table.insert(layers, { frame = frame, scale = scale, maxWidth = maxWidth })
+		table.insert(layers, { frame = frame, scale = scale, maxWidth = maxWidth, wideWidth = wideWidth or maxWidth })
 		return frame
 	end
 
@@ -283,7 +299,7 @@ function UI.new(callbacks: Callbacks): UI
 		Visible = false,
 	})
 	dim.Parent = gui
-	local home = layer(COLUMN_WIDTH, 2)
+	local home = layer(COLUMN_WIDTH, 2, WIDE_WIDTH)
 	local hud = layer(math.huge, 2) -- the run HUD hugs the screen edges to leave the road free
 	local resultLayer = layer(COLUMN_WIDTH, 3)
 	local toastLayer = layer(COLUMN_WIDTH, 4)
@@ -295,11 +311,80 @@ function UI.new(callbacks: Callbacks): UI
 		if size.X <= 0 or height <= 0 then
 			return
 		end
-		local factor = math.clamp(math.min(size.X / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.6, 1.8)
+		local factor = math.clamp(math.min(size.X / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.35, 1.8)
+		uiScale = factor
+		local nowWide = size.X / size.Y > WIDE_ASPECT
 		for _, entry in layers do
 			entry.scale.Scale = factor
 			entry.frame.Position = UDim2.new(0.5, 0, 0, top)
-			entry.frame.Size = UDim2.fromOffset(math.min(size.X / factor - 16, entry.maxWidth), height / factor)
+			entry.frame.Size = UDim2.fromOffset(math.min(size.X / factor - 16, if nowWide then entry.wideWidth else entry.maxWidth), height / factor)
+		end
+		if nowWide ~= wide then
+			wide = nowWide
+			for _, place in arrangers do
+				place()
+			end
+		end
+	end
+
+	---------------------------------------------------------------------------
+	-- Star coins that fly to a counter
+
+	type Flyer = { icon: GuiObject, from: Vector2, side: Vector2, to: GuiObject?, age: number }
+	local flyLayer = box({ Size = UDim2.fromScale(1, 1), ZIndex = 10 })
+	flyLayer.Parent = gui
+	local flyers: { Flyer } = {}
+	for i = 1, FLYING_COINS do
+		local icon = Icons.new("coin", UDim2.new(), UDim2.new())
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Visible = false
+		icon.Parent = flyLayer
+		flyers[i] = { icon = icon, from = Vector2.zero, side = Vector2.zero, to = nil, age = 0 }
+	end
+
+	-- from is in pixels inside gui. Coins that find no free slot are skipped; the counter is right anyway.
+	local function fly(from: Vector2, to: GuiObject, count: number)
+		for _, flyer in flyers do
+			if count <= 0 then
+				return
+			end
+			if not flyer.to then
+				local reach = if count == 1 then 26 else 85
+				local angle = math.random() * math.pi * 2
+				flyer.from = from
+				flyer.side = Vector2.new(math.cos(angle), math.sin(angle) * 0.7 - 0.4) * reach * uiScale * (0.5 + math.random() * 0.5)
+				flyer.to = to
+				flyer.age = -math.random() * 0.12 * math.min(count, 4)
+				count -= 1
+			end
+		end
+	end
+
+	local function middle(object: GuiObject): Vector2
+		return object.AbsolutePosition - gui.AbsolutePosition + object.AbsoluteSize / 2
+	end
+
+	-- The coins pop out to the side first and then speed up towards the counter while they spin.
+	local function animateCoins(dt: number)
+		for _, flyer in flyers do
+			local target = flyer.to
+			if not target then
+				continue
+			end
+			flyer.age += dt
+			local t = flyer.age / COIN_SECONDS
+			if t >= 1 then
+				flyer.to = nil
+				flyer.icon.Visible = false
+			elseif t >= 0 then
+				local out = 1 - (1 - math.min(1, t * 2.5)) ^ 3
+				local place = (flyer.from + flyer.side * out):Lerp(middle(target), t ^ 3)
+				local size = 34 * uiScale * math.min(1, t * 6) * (1 - 0.25 * t ^ 3)
+				flyer.icon.Position = UDim2.fromOffset(place.X, place.Y)
+				flyer.icon.Size = UDim2.fromOffset(size, size)
+				flyer.icon.Rotation = math.sin(flyer.age * 9) * 25
+				flyer.icon.Visible = true
+			end
 		end
 	end
 
@@ -372,7 +457,7 @@ function UI.new(callbacks: Callbacks): UI
 	local levelText = label({ Position = UDim2.fromOffset(0, 100), Size = UDim2.new(1, 0, 0, 28), Parent = home })
 	local bestFill = box({ BackgroundColor3 = GOLD, BackgroundTransparency = 0 }, { corner(9) })
 	local bestText = label({ Size = UDim2.fromScale(1, 1), ZIndex = 2 })
-	box({
+	local bestBar = box({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 132),
 		Size = UDim2.fromOffset(220, 18),
@@ -386,7 +471,6 @@ function UI.new(callbacks: Callbacks): UI
 		Icons.new("chest", UDim2.fromOffset(12, -8), UDim2.fromOffset(60, 60)),
 		chestText,
 	})
-	chestButton.Position = UDim2.fromOffset(2, 168)
 	chestButton.Parent = home
 
 	local function chestWait(): number
@@ -421,7 +505,6 @@ function UI.new(callbacks: Callbacks): UI
 		dailyText,
 	})
 	dailyButton.AnchorPoint = Vector2.new(1, 0)
-	dailyButton.Position = UDim2.new(1, -2, 0, 168)
 	dailyButton.Parent = home
 
 	local dailyLayer = layer(COLUMN_WIDTH, 5)
@@ -558,7 +641,6 @@ function UI.new(callbacks: Callbacks): UI
 		baseBadge,
 	})
 	baseButton.AnchorPoint = Vector2.new(0, 1)
-	baseButton.Position = UDim2.new(0.5, 80, 1, -168)
 	baseButton.Visible = false
 	baseButton.Parent = home
 	baseButton.Activated:Connect(guard(function()
@@ -571,19 +653,39 @@ function UI.new(callbacks: Callbacks): UI
 		{ Scale = 1.06 }
 	):Play()
 
+	local function placePlay()
+		local bottom = if wide then -206 else -166
+		playHolder.Position = UDim2.new(0.5, if baseButton.Visible then -52 else 0, 1, bottom)
+		baseButton.Position = UDim2.new(0.5, 80, 1, bottom - 2)
+	end
+	-- Wide screens: money, chest and calendar go out to the sides, so the middle is not crowded.
+	arrange(function()
+		logo.Position = if wide then UDim2.new(0.5, -235, 0, 0) else UDim2.fromOffset(4, 40)
+		logo.Size = if wide then UDim2.fromOffset(470, 74) else UDim2.new(1, -8, 0, 58)
+		levelText.Position = UDim2.fromOffset(0, if wide then 84 else 100)
+		bestBar.Position = UDim2.new(0.5, 0, 0, if wide then 120 else 132)
+		coinsPill.Position = UDim2.new(1, if wide then 0 else -128, 0, if wide then 4 else 0)
+		gemsPill.Position = UDim2.new(1, 0, 0, if wide then 50 else 0)
+		chestButton.Position = UDim2.fromOffset(2, if wide then 150 else 168)
+		dailyButton.Position = UDim2.new(1, -2, 0, if wide then 150 else 168)
+		placePlay()
+	end)
+
+	local cardList: UIListLayout = make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
 	local cardRow = box({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -2),
 		Size = UDim2.new(1, 0, 0, 142),
 		Parent = home,
-	}, {
-		make("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 5),
-		}),
-	})
+	}, { cardList })
+	arrange(function()
+		cardRow.Size = UDim2.new(1, 0, 0, if wide then 176 else 142)
+		cardList.Padding = UDim.new(0, if wide then 14 else 5)
+	end)
 
 	local cards: { [string]: Card } = {}
 	for order, track in Economy.Tracks do
@@ -595,17 +697,36 @@ function UI.new(callbacks: Callbacks): UI
 				Size = UDim2.new(1, -6, 0, height),
 			})
 		end
-		local level = line(54, 15, "")
-		local info = line(70, 24, "")
-		local price = label({ Position = UDim2.fromOffset(24, 4), Size = UDim2.new(1, -27, 1, -8) })
-		local priceIcon = Icons.new("coin", UDim2.fromOffset(1, 3), UDim2.fromOffset(22, 22))
-		local icon = Icons.new(style.icon, UDim2.new(0.5, -25, 0, -14), UDim2.fromOffset(50, 50))
-		local chip = box({
-			BackgroundColor3 = GREY,
-			BackgroundTransparency = 0,
-			Position = UDim2.new(0, 5, 1, -46),
-			Size = UDim2.new(1, -10, 0, 28),
-		}, { corner(9), priceIcon, price })
+		local title = line(0, 16, style.title)
+		local level = line(0, 15, "")
+		local info = line(0, 22, "")
+		local price = label({})
+		local priceIcon = Icons.new("coin", UDim2.new(), UDim2.new())
+		local icon = Icons.new(style.icon, UDim2.new(), UDim2.new())
+		local chip = box({ BackgroundColor3 = GREY, BackgroundTransparency = 0 }, { corner(9), outline(2), priceIcon, price })
+		arrange(function()
+			local function row(text: TextLabel, y: number, height: number)
+				text.Position = UDim2.fromOffset(3, y)
+				text.Size = UDim2.new(1, -6, 0, height)
+			end
+			if wide then
+				icon.Position, icon.Size = UDim2.new(0.5, -34, 0, -20), UDim2.fromOffset(68, 68)
+				row(title, 49, 24)
+				row(level, 73, 20)
+				row(info, 94, 18)
+				chip.Position, chip.Size = UDim2.new(0, 10, 1, -59), UDim2.new(1, -20, 0, 42)
+				priceIcon.Position, priceIcon.Size = UDim2.fromOffset(8, 3), UDim2.fromOffset(36, 36)
+				price.Position, price.Size = UDim2.fromOffset(46, 4), UDim2.new(1, -54, 1, -8)
+			else
+				icon.Position, icon.Size = UDim2.new(0.5, -25, 0, -16), UDim2.fromOffset(50, 50)
+				row(title, 35, 16)
+				row(level, 51, 15)
+				row(info, 66, 22)
+				chip.Position, chip.Size = UDim2.new(0, 3, 1, -50), UDim2.new(1, -6, 0, 34)
+				priceIcon.Position, priceIcon.Size = UDim2.fromOffset(0, 7), UDim2.fromOffset(20, 20)
+				price.Position, price.Size = UDim2.fromOffset(20, 3), UDim2.new(1, -23, 1, -6)
+			end
+		end)
 		local badge = box({
 			BackgroundColor3 = RED,
 			BackgroundTransparency = 0,
@@ -618,8 +739,10 @@ function UI.new(callbacks: Callbacks): UI
 		local card = button({
 			BackgroundColor3 = BLUE,
 			LayoutOrder = order,
-			Size = UDim2.new(1 / #Economy.Tracks, -4, 1, 0),
-		}, 12, { icon, line(37, 16, style.title), level, info, chip, badge })
+		}, 14, { icon, title, level, info, chip, badge })
+		arrange(function()
+			card.Size = UDim2.new(1 / #Economy.Tracks, if wide then -12 else -4, 1, 0)
+		end)
 		card.Parent = cardRow
 		card.Activated:Connect(guard(function()
 			if not profile then
@@ -643,7 +766,7 @@ function UI.new(callbacks: Callbacks): UI
 	---------------------------------------------------------------------------
 	-- Base
 
-	local baseLayer = layer(COLUMN_WIDTH, 2)
+	local baseLayer = layer(COLUMN_WIDTH, 2, WIDE_WIDTH)
 	baseLayer.Visible = false
 	local baseCoinsPill, baseCoins = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, "coin")
 	baseCoinsPill.Parent = baseLayer
@@ -669,7 +792,9 @@ function UI.new(callbacks: Callbacks): UI
 		collectText,
 	})
 	collectButton.AnchorPoint = Vector2.new(0.5, 1)
-	collectButton.Position = UDim2.new(0.5, 0, 1, -172)
+	arrange(function()
+		collectButton.Position = UDim2.new(0.5, 0, 1, if wide then -130 else -180)
+	end)
 	collectButton.Size = UDim2.fromOffset(250, 56)
 	collectButton.Visible = false
 	collectButton.Parent = baseLayer
@@ -679,33 +804,35 @@ function UI.new(callbacks: Callbacks): UI
 	local plots: { [string]: Plot } = {}
 	for index, name in Config.Base.order do
 		local style = BUILDINGS[name]
-		local title = label({
-			Position = UDim2.fromOffset(56, 6),
-			Size = UDim2.new(1, -62, 0, 20),
-			TextXAlignment = Enum.TextXAlignment.Left,
-		})
-		local effect = label({
-			Position = UDim2.fromOffset(56, 26),
-			Size = UDim2.new(1, -62, 0, 17),
-			TextXAlignment = Enum.TextXAlignment.Left,
-		})
-		local price = label({ Position = UDim2.fromOffset(26, 3), Size = UDim2.new(1, -32, 1, -6) })
-		local coin = Icons.new("coin", UDim2.fromOffset(2, 1), UDim2.fromOffset(22, 22))
-		local chip = box({
-			BackgroundColor3 = GREY,
-			BackgroundTransparency = 0,
-			Position = UDim2.fromOffset(56, 45),
-			Size = UDim2.fromOffset(92, 24),
-		}, { corner(8), coin, price })
-		local plotButton = button({ BackgroundColor3 = BLUE }, 14, {
-			Icons.new(style.icon, UDim2.fromOffset(4, 12), UDim2.fromOffset(48, 48)),
-			title,
-			effect,
-			chip,
-		})
-		local column, line = (index - 1) % 2, (index - 1) // 2
-		plotButton.Position = UDim2.new(column / 2, if column == 0 then 2 else 4, 1, -164 + line * 82)
-		plotButton.Size = UDim2.new(0.5, -6, 0, 76)
+		local title = label({ TextXAlignment = Enum.TextXAlignment.Left })
+		local effect = label({ TextXAlignment = Enum.TextXAlignment.Left })
+		local price = label({})
+		local coin = Icons.new("coin", UDim2.new(), UDim2.new())
+		local icon = Icons.new(style.icon, UDim2.new(), UDim2.new())
+		local chip = box({ BackgroundColor3 = GREY, BackgroundTransparency = 0 }, { corner(8), outline(2), coin, price })
+		local plotButton = button({ BackgroundColor3 = BLUE }, 14, { icon, title, effect, chip })
+		arrange(function()
+			if wide then -- one row, so more of the base can be seen
+				plotButton.Position = UDim2.new((index - 1) / 4, 6, 1, -118)
+				plotButton.Size = UDim2.new(0.25, -12, 0, 114)
+				icon.Position, icon.Size = UDim2.fromOffset(5, 6), UDim2.fromOffset(54, 54)
+				title.Position, title.Size = UDim2.fromOffset(64, 8), UDim2.new(1, -72, 0, 24)
+				effect.Position, effect.Size = UDim2.fromOffset(64, 34), UDim2.new(1, -72, 0, 20)
+				chip.Position, chip.Size = UDim2.new(0, 10, 1, -52), UDim2.new(1, -20, 0, 36)
+				coin.Position, coin.Size = UDim2.fromOffset(20, 2), UDim2.fromOffset(32, 32)
+				price.Position, price.Size = UDim2.fromOffset(54, 3), UDim2.new(1, -74, 1, -6)
+			else
+				local column, row = (index - 1) % 2, (index - 1) // 2
+				plotButton.Position = UDim2.new(column / 2, if column == 0 then 2 else 4, 1, -170 + row * 86)
+				plotButton.Size = UDim2.new(0.5, -6, 0, 80)
+				icon.Position, icon.Size = UDim2.fromOffset(4, 14), UDim2.fromOffset(48, 48)
+				title.Position, title.Size = UDim2.fromOffset(56, 4), UDim2.new(1, -62, 0, 20)
+				effect.Position, effect.Size = UDim2.fromOffset(56, 24), UDim2.new(1, -62, 0, 16)
+				chip.Position, chip.Size = UDim2.fromOffset(56, 42), UDim2.new(1, -64, 0, 28)
+				coin.Position, coin.Size = UDim2.fromOffset(4, 1), UDim2.fromOffset(26, 26)
+				price.Position, price.Size = UDim2.fromOffset(32, 2), UDim2.new(1, -38, 1, -4)
+			end
+		end)
 		plotButton.Parent = baseLayer
 		plotButton.Activated:Connect(guard(function()
 			if not profile then
@@ -745,7 +872,7 @@ function UI.new(callbacks: Callbacks): UI
 		end
 		local open = Economy.baseOpen(profile)
 		baseButton.Visible = open
-		playHolder.Position = UDim2.new(0.5, if open then -52 else 0, 1, -166)
+		placePlay()
 		baseCoins.Text = Format.short(profile.coins)
 		for name, plot in plots do
 			local style = BUILDINGS[name]
@@ -770,6 +897,7 @@ function UI.new(callbacks: Callbacks): UI
 	local runCoinsPill, runCoins = pill({ Position = UDim2.fromOffset(6, 2) }, "coin")
 	local runSoldiersPill, runSoldiers = pill({ Position = UDim2.fromOffset(6, 46) }, "soldiers")
 	runCoinsPill.Parent = hud
+	local runCoinIcon = runCoinsPill:FindFirstChild("Icon") :: GuiObject
 	local coinJump: UIScale = make("UIScale", {})
 	coinJump.Parent = runCoinsPill
 	local lastJump = 0
@@ -964,6 +1092,14 @@ function UI.new(callbacks: Callbacks): UI
 	local ui = {}
 
 	function ui.setProfile(_self: UI, newProfile: Economy.Profile, offset: number)
+		if profile and newProfile.coins > profile.coins then
+			if home.Visible or dailyLayer.Visible then
+				local source = if newProfile.chestAt ~= profile.chestAt then chestButton else claimButton
+				fly(middle(source), coinsPill:FindFirstChild("Icon") :: GuiObject, 12)
+			elseif baseLayer.Visible then
+				fly(middle(collectButton), baseCoinsPill:FindFirstChild("Icon") :: GuiObject, 12)
+			end
+		end
 		profile = newProfile
 		clockOffset = offset
 		playText.Text = "PLAY"
@@ -983,7 +1119,7 @@ function UI.new(callbacks: Callbacks): UI
 				local nextWeapon = Config.Weapons[owned + 1]
 				Icons.set(card.icon, "gun" .. owned)
 				card.level.Text = Config.Weapons[owned].name
-				card.info.Text = if nextWeapon then "Next:\n" .. nextWeapon.name else "Best gun!"
+				card.info.Text = if nextWeapon then "Next: " .. nextWeapon.name else "Best gun!"
 			else
 				card.level.Text = "Lv " .. owned
 				card.info.Text = ""
@@ -1155,6 +1291,20 @@ function UI.new(callbacks: Callbacks): UI
 
 	function ui.setBusy(_self: UI, value: boolean)
 		busy = value
+	end
+
+	function ui.coinsFrom(_self: UI, position: Vector3, count: number)
+		local camera = workspace.CurrentCamera
+		if camera and hud.Visible then
+			local point, visible = camera:WorldToScreenPoint(position)
+			if visible then
+				fly(Vector2.new(point.X, point.Y) - gui.AbsolutePosition, runCoinIcon, count)
+			end
+		end
+	end
+
+	function ui.animate(_self: UI, dt: number)
+		animateCoins(dt)
 	end
 
 	function ui.setInput(_self: UI, kind: InputKind)

@@ -63,8 +63,6 @@ type Puff = {
 	life: number,
 	active: boolean,
 }
--- A coin that jumps out of an enemy and flies to the counter in the top left corner.
-type Coin = { part: Part, from: Vector3, side: number, age: number }
 -- Red circle on the road and the bomb on its way down to it.
 type BombView = { ring: Part, core: Part, ball: Part }
 -- A crossbow tower. Parts from turnFrom and up follow the aim.
@@ -87,11 +85,10 @@ local LABEL_DEPTH = 125 -- signs are only shown closer than this
 local FAR_DEPTH = 140 -- further away than this, parts move only every third frame
 local BULLET_HEIGHT = 1.7 * Config.Squad.scale
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
-local COINS = 30
-local COIN_SECONDS = 0.7
 local KILL_STEPS = { 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000 }
 local FOV = 70
 local IDLE_DEPTH = 17 -- on the home screen the squad stands further up the road, clear of the buttons
+local IDLE_DEPTH_WIDE = 40 -- PLAY covers more of the road on a wide screen
 local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
 local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
 -- How steeply the camera looks down on the base. A tall screen has room for more of the ground.
@@ -895,42 +892,7 @@ local function burst(self: any, position: Vector3, count: number, size: number, 
 	end
 end
 
-local function throwCoins(self: any, position: Vector3, count: number)
-	for i = 1, count do
-		self.nextCoin = self.nextCoin % COINS + 1
-		local coin: Coin = self.coins[self.nextCoin]
-		coin.from = position
-		coin.side = if count == 1 then math.random() * 4 - 2 else (i / count - 0.5) * 12
-		coin.age = 0
-	end
-end
-
--- Coins hop up first and then speed up towards the counter.
-local function updateCoins(self: any, dt: number)
-	local camera = workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	local up = math.tan(math.rad(FOV) / 2) * 12
-	local aspect = camera.ViewportSize.X / math.max(1, camera.ViewportSize.Y)
-	local target = (camera.CFrame * CFrame.new(-up * aspect * 0.85, up * 0.8, -12)).Position
-	for _, coin: Coin in self.coins do
-		if coin.age >= COIN_SECONDS then
-			continue
-		end
-		coin.age += dt
-		if coin.age >= COIN_SECONDS then
-			push(self, coin.part, Figures.PARKED)
-			continue
-		end
-		local t = coin.age / COIN_SECONDS
-		local hop = coin.from + Vector3.new(coin.side * math.min(1, t * 3), math.sin(math.min(1, t * 2) * math.pi) * 3, 0)
-		push(self, coin.part, CFrame.new(hop:Lerp(target, t ^ 3)) * CFrame.Angles(0, coin.age * 14, 0))
-	end
-end
-
 local function updateEffects(self: any, dt: number)
-	updateCoins(self, dt)
 	for _, item: FloatText in self.texts do
 		if not item.active then
 			continue
@@ -1051,8 +1013,7 @@ local function new()
 		shieldShown = false,
 		shieldX = 0,
 		archShown = false,
-		coins = {} :: { Coin },
-		nextCoin = 0,
+		onCoins = nil :: ((position: Vector3, count: number) -> ())?, -- the UI lets star coins fly to the counter
 		kills = 0,
 		damageText = nil :: any,
 
@@ -1104,11 +1065,6 @@ local function new()
 	end
 	for i = 1, 50 do
 		self.runnerPool[i] = Figures.runner(folder)
-	end
-	for i = 1, COINS do
-		local part = Figures.part(folder, Vector3.new(0.25, 1.1, 1.1), Color3.fromRGB(255, 205, 40), Enum.Material.Neon)
-		part.Shape = Enum.PartType.Cylinder
-		self.coins[i] = { part = part, from = Vector3.zero, side = 0, age = COIN_SECONDS }
 	end
 	self.arch = newArch(folder)
 	self.bombs[1] = newBomb(folder)
@@ -1245,7 +1201,9 @@ function Stage.idle(self: Stage, soldiers: number, weapon: number, dt: number)
 	end
 	self.clock += dt
 	setWeapon(self, weapon)
-	drawSquad(self, 0, IDLE_DEPTH, soldiers, dt, false)
+	local camera = workspace.CurrentCamera
+	local wide = camera ~= nil and camera.ViewportSize.X > camera.ViewportSize.Y
+	drawSquad(self, 0, if wide then IDLE_DEPTH_WIDE else IDLE_DEPTH, soldiers, dt, false)
 end
 
 -- The base between runs, with some of the player's soldiers walking around.
@@ -1311,7 +1269,9 @@ function Stage.event(self: Stage, event: Sim.Event)
 			0.6,
 			Color3.fromRGB(255, 220, 60)
 		)
-		throwCoins(self, center, if scale > 3 then 14 elseif scale > 1.5 then 4 else 1)
+		if self.onCoins then
+			self.onCoins(center, if event.text == "boss" then 14 elseif event.text == "brute" then 5 else 1)
+		end
 		self.kills += 1
 		if table.find(KILL_STEPS, self.kills) then
 			bigText(self, self.kills .. " KILLS!", 0, Color3.fromRGB(255, 200, 50))
@@ -1417,12 +1377,6 @@ function Stage.clear(self: Stage)
 	if self.shieldShown then
 		self.shieldShown = false
 		push(self, self.shield :: Part, Figures.PARKED)
-	end
-	for _, coin in self.coins do
-		if coin.age < COIN_SECONDS then
-			coin.age = COIN_SECONDS
-			push(self, coin.part, Figures.PARKED)
-		end
 	end
 	self.kills = 0
 	table.clear(self.ghostOf)
