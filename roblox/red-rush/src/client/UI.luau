@@ -489,9 +489,9 @@ function UI.new(callbacks: Callbacks): UI
 		closeDaily()
 	end))
 
-	playButton = button({ BackgroundColor3 = GREEN }, 24, {
-		label({ Text = "PLAY", Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.76) }),
-	})
+	-- Grey until the saved progress has arrived.
+	local playText = label({ Text = "LOADING", Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.76) })
+	playButton = button({ BackgroundColor3 = GREY }, 24, { playText })
 	local pulse: UIScale = make("UIScale", {})
 	local playHolder = box({
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -778,6 +778,8 @@ function UI.new(callbacks: Callbacks): UI
 	function ui.setProfile(_self: UI, newProfile: Economy.Profile, offset: number)
 		profile = newProfile
 		clockOffset = offset
+		playText.Text = "PLAY"
+		playButton.BackgroundColor3 = GREEN
 		coinsText.Text = Format.short(newProfile.coins)
 		gemsText.Text = Format.short(newProfile.gems)
 		levelText.Text = `LEVEL {newProfile.level}: {LevelGen.get(newProfile.level).boss.name}`
