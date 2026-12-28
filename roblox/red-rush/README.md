@@ -23,6 +23,8 @@ Sådan skifter du dem ud:
 2. Importér `art/red_rush_models.glb` i Studio.
 3. Saml alle MeshParts i en mappe, der hedder `Models`, og gem den som `assets/Models.rbxm`.
 
+Ikonerne ligger i ét billede, `art/icons/atlas.png`. Dets id på Roblox står i `src/client/Icons.luau`. Hvis id'et er tomt, viser spillet emojis.
+
 ## Mapper
 
 | Sted | Indhold |

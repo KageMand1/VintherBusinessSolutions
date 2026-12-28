@@ -113,34 +113,34 @@
  },
  "grunt": {
   "facing": "+Z",
-  "triangles": 480,
-  "budget": 500,
+  "triangles": 1094,
+  "budget": 1100,
   "meshes": {
    "grunt_body": {
     "size": [
-     1.78,
-     2.25,
-     1.53
+     3.245,
+     2.895,
+     1.801
     ],
     "centre": [
-     -0.0,
-     2.185,
-     0.305
+     -0.358,
+     2.342,
+     0.48
     ],
-    "triangles": 384
+    "triangles": 874
    },
    "grunt_legL": {
     "size": [
      0.46,
-     1.2,
-     0.6
+     1.232,
+     0.84
     ],
     "centre": [
      0.27,
-     0.6,
-     0.08
+     0.616,
+     0.2
     ],
-    "triangles": 48,
+    "triangles": 110,
     "hipPivot": [
      0.25,
      1.1,
@@ -150,15 +150,15 @@
    "grunt_legR": {
     "size": [
      0.46,
-     1.2,
-     0.6
+     1.232,
+     0.84
     ],
     "centre": [
      -0.27,
-     0.6,
-     0.08
+     0.616,
+     0.2
     ],
-    "triangles": 48,
+    "triangles": 110,
     "hipPivot": [
      -0.25,
      1.1,
@@ -169,34 +169,34 @@
  },
  "runner": {
   "facing": "+Z",
-  "triangles": 456,
-  "budget": 500,
+  "triangles": 946,
+  "budget": 1100,
   "meshes": {
    "runner_body": {
     "size": [
-     1.265,
-     2.121,
-     1.69
+     3.209,
+     2.72,
+     2.259
     ],
     "centre": [
-     0.001,
-     2.12,
-     -0.055
+     0.296,
+     2.36,
+     0.18
     ],
-    "triangles": 360
+    "triangles": 726
    },
    "runner_legL": {
     "size": [
-     0.3,
-     1.2,
-     0.52
+     0.34,
+     1.222,
+     0.765
     ],
     "centre": [
      0.2,
-     0.6,
-     0.08
+     0.611,
+     0.197
     ],
-    "triangles": 48,
+    "triangles": 110,
     "hipPivot": [
      0.2,
      1.1,
@@ -205,16 +205,16 @@
    },
    "runner_legR": {
     "size": [
-     0.3,
-     1.2,
-     0.52
+     0.34,
+     1.222,
+     0.765
     ],
     "centre": [
      -0.2,
-     0.6,
-     0.08
+     0.611,
+     0.197
     ],
-    "triangles": 48,
+    "triangles": 110,
     "hipPivot": [
      -0.2,
      1.1,
@@ -225,34 +225,34 @@
  },
  "brute": {
   "facing": "+Z",
-  "triangles": 880,
-  "budget": 900,
+  "triangles": 1214,
+  "budget": 1800,
   "meshes": {
    "brute_body": {
     "size": [
-     3.228,
-     2.175,
-     1.836
+     5.04,
+     2.8,
+     2.521
     ],
     "centre": [
-     0.0,
-     2.048,
-     0.382
+     -0.3,
+     2.18,
+     0.341
     ],
-    "triangles": 704
+    "triangles": 994
    },
    "brute_legL": {
     "size": [
-     0.66,
-     1.2,
-     0.77
+     0.72,
+     1.247,
+     1.06
     ],
     "centre": [
      0.44,
-     0.6,
-     0.075
+     0.623,
+     0.2
     ],
-    "triangles": 88,
+    "triangles": 110,
     "hipPivot": [
      0.44,
      1.1,
@@ -261,16 +261,16 @@
    },
    "brute_legR": {
     "size": [
-     0.66,
-     1.2,
-     0.77
+     0.72,
+     1.247,
+     1.06
     ],
     "centre": [
      -0.44,
-     0.6,
-     0.075
+     0.623,
+     0.2
     ],
-    "triangles": 88,
+    "triangles": 110,
     "hipPivot": [
      -0.44,
      1.1,
@@ -281,34 +281,34 @@
  },
  "boss": {
   "facing": "+Z",
-  "triangles": 2314,
-  "budget": 2500,
+  "triangles": 1774,
+  "budget": 3500,
   "meshes": {
    "boss_body": {
     "size": [
-     3.577,
-     3.8,
-     2.745
+     4.84,
+     4.13,
+     3.23
     ],
     "centre": [
      0.0,
-     2.24,
-     0.148
+     2.405,
+     0.145
     ],
-    "triangles": 1874
+    "triangles": 1466
    },
    "boss_legL": {
     "size": [
-     0.761,
-     1.24,
-     1.05
+     0.8,
+     1.25,
+     1.14
     ],
     "centre": [
      0.48,
-     0.62,
-     0.125
+     0.625,
+     0.2
     ],
-    "triangles": 220,
+    "triangles": 154,
     "hipPivot": [
      0.48,
      1.1,
@@ -317,16 +317,16 @@
    },
    "boss_legR": {
     "size": [
-     0.761,
-     1.24,
-     1.05
+     0.8,
+     1.25,
+     1.14
     ],
     "centre": [
      -0.48,
-     0.62,
-     0.125
+     0.625,
+     0.2
     ],
-    "triangles": 220,
+    "triangles": 154,
     "hipPivot": [
      -0.48,
      1.1,

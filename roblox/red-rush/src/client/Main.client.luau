@@ -115,14 +115,14 @@ ui = UI.new({
 		local reply = request("daily")
 		if reply and reply.ok then
 			Sfx.play("reward")
-			ui:toast(`Daily reward: +{Format.short(reply.coins)} coins, +{reply.gems} gems`)
+			ui:toast(`Daily reward: +{Format.short(reply.coins)} coins, +{reply.gems} {if reply.gems == 1 then "gem" else "gems"}`)
 		end
 	end,
 	chest = function()
 		local reply = request("chest")
 		if reply and reply.ok then
 			Sfx.play("reward")
-			ui:toast(`Chest: +{Format.short(reply.coins)} coins, +{reply.gems} gems`)
+			ui:toast(`Chest: +{Format.short(reply.coins)} coins, +{reply.gems} {if reply.gems == 1 then "gem" else "gems"}`)
 		end
 	end,
 })

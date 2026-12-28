@@ -4,7 +4,7 @@
 
 local Icons = {}
 
-Icons.ATLAS = ""
+Icons.ATLAS = "rbxassetid://80659875588571"
 
 local COLUMNS = 5
 local PITCH = 204
