@@ -83,6 +83,7 @@ local ROAD = Config.Road
 local ROAD_NEAR, ROAD_FAR = -40, 700 -- the road runs on until the haze hides it
 local MARKS_LENGTH = 340 -- lane dashes and posts repeat over this length
 local PROPS_LENGTH = 455 -- towers and banners
+local TOWER_SCALE = 0.86 -- small enough to fit beside the road on a phone
 local RELOAD_SECONDS = 0.28 -- how long a crossbow is empty after a shot
 local GROUND = -30 -- the water or sand far below the bridge
 local CITY_LENGTH = 440 -- houses and office towers
@@ -574,13 +575,13 @@ end
 local function newTower(parent: Instance): TowerView
 	local view: TowerView = { parts = {}, offsets = {}, roles = {}, age = 0, kick = 0, reload = 0 }
 	Crossbow.build(function(role, size, offset, color, material, round)
-		local part = Figures.part(parent, size, color, material)
+		local part = Figures.part(parent, size * TOWER_SCALE, color, material)
 		if round then
 			part.Shape = Enum.PartType.Cylinder
 		end
 		part.CastShadow = role == "stand" or role == "bow"
 		table.insert(view.parts, part)
-		table.insert(view.offsets, offset)
+		table.insert(view.offsets, CFrame.new(offset.Position * TOWER_SCALE) * offset.Rotation)
 		table.insert(view.roles, role)
 	end)
 	return view
@@ -599,7 +600,7 @@ local function drawTowers(self: any, towers: { Sim.Tower }, dt: number)
 		local t = math.min(1, view.age / 0.35)
 		local y = -5 * (1 - t) + math.sin(t * math.pi) * 1.2
 		local root = CFrame.new(tower.x, y, -tower.depth)
-		local bow = root * CFrame.new(0, Crossbow.HEIGHT, 0) * CFrame.Angles(0, -tower.aim, 0) * CFrame.new(0, 0, view.kick)
+		local bow = root * CFrame.new(0, Crossbow.HEIGHT * TOWER_SCALE, 0) * CFrame.Angles(0, -tower.aim, 0) * CFrame.new(0, 0, view.kick)
 		for index, part in view.parts do
 			local role = view.roles[index]
 			if role == "stand" then

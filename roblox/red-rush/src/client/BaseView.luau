@@ -42,9 +42,9 @@ local WHITE = Color3.fromRGB(245, 245, 250)
 
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- cylinders lie on their side by default
 
-local TOWER_SCALE = 0.6
+local TOWER_SCALE = 0.52
 
-type Add = (size: Vector3, offset: CFrame, color: Color3, shape: string?, neon: boolean?) -> ()
+type Add = (size: Vector3, offset: CFrame, color: Color3, shape: string?, material: Enum.Material?) -> ()
 
 local function at(x: number, y: number, z: number): CFrame
 	return CFrame.new(x, y, z)
@@ -77,10 +77,10 @@ function BUILD.mine(add, step)
 		for i, x in { -3.2, -4, -2.6 } do
 			add(Vector3.one * (1.5 - i * 0.2), at(x, 0.5, 2.6 + i * 0.5), GOLD, "ball")
 		end
-		add(Vector3.new(0.8, 2.4, 0.8), at(3, 3.4, 0.6) * CFrame.Angles(0.2, 0.3, -0.3), GLASS, nil, true)
+		add(Vector3.new(0.8, 2.4, 0.8), at(3, 3.4, 0.6) * CFrame.Angles(0.2, 0.3, -0.3), GLASS, nil, Enum.Material.Neon)
 	end
 	if step >= 3 then
-		add(Vector3.new(1.1, 3.2, 1.1), at(-2.4, 4.4, 0) * CFrame.Angles(0.1, 0.5, 0.25), PURPLE, nil, true)
+		add(Vector3.new(1.1, 3.2, 1.1), at(-2.4, 4.4, 0) * CFrame.Angles(0.1, 0.5, 0.25), PURPLE, nil, Enum.Material.Neon)
 		add(Vector3.new(2.4, 2, 2.4), at(1, 5.2, -1.4) * CFrame.Angles(0, 0.4, 0), GOLD)
 		add(Vector3.new(1.8, 1, 1.4), at(3.4, 0.9, 3.2), PLANK)
 		add(Vector3.new(1.5, 1.5, 1.5), at(3.4, 1.7, 3.2), GOLD, "ball")
@@ -119,14 +119,14 @@ function BUILD.lab(add, step)
 	add(Vector3.one * 4.6, at(0, height + 0.9, 0), GLASS, "ball")
 	add(Vector3.new(1.4, 2.2, 0.4), at(0, 1.5, 2.4), PURPLE)
 	add(Vector3.new(0.25, 1, 0.25), at(0, height + 3.5, 0), STONE)
-	add(Vector3.one * 0.9, at(0, height + 4.2, 0), GOLD, "ball", true)
+	add(Vector3.one * 0.9, at(0, height + 4.2, 0), GOLD, "ball", Enum.Material.Neon)
 	if step >= 2 then
-		add(Vector3.new(3, 1.7, 1.7), at(3.2, 1.8, 1) * UPRIGHT, Color3.fromRGB(110, 240, 130), "cylinder", true)
+		add(Vector3.new(3, 1.7, 1.7), at(3.2, 1.8, 1) * UPRIGHT, Color3.fromRGB(110, 240, 130), "cylinder", Enum.Material.Neon)
 		add(Vector3.new(0.5, 2.1, 2.1), at(3.2, 0.3, 1) * UPRIGHT, DARK, "cylinder")
 		add(Vector3.new(0.5, 2.1, 2.1), at(3.2, 3.4, 1) * UPRIGHT, DARK, "cylinder")
 	end
 	if step >= 3 then
-		add(Vector3.new(4, 1.7, 1.7), at(-3.2, 2.3, 1) * UPRIGHT, Color3.fromRGB(255, 120, 200), "cylinder", true)
+		add(Vector3.new(4, 1.7, 1.7), at(-3.2, 2.3, 1) * UPRIGHT, Color3.fromRGB(255, 120, 200), "cylinder", Enum.Material.Neon)
 		add(Vector3.new(0.5, 2.1, 2.1), at(-3.2, 0.3, 1) * UPRIGHT, DARK, "cylinder")
 		add(Vector3.new(0.5, 2.1, 2.1), at(-3.2, 4.4, 1) * UPRIGHT, DARK, "cylinder")
 	end
@@ -140,8 +140,8 @@ function BUILD.workshop(add, step)
 	add(Vector3.new(0.5, 1.8, 1.8), at(1.7, 2.3, 1) * CFrame.Angles(0, math.rad(90), 0), GOLD, "cylinder")
 	-- One crossbow tower for each level.
 	for i = 1, math.min(2, (step + 1) // 2) do
-		local x = if i == 1 then 2 else -2
-		Crossbow.build(function(role, size, offset, color, _, round)
+		local x = if i == 1 then 1.8 else -1.8
+		Crossbow.build(function(role, size, offset, color, material, round)
 			if role == "loose" then
 				return
 			end
@@ -149,7 +149,7 @@ function BUILD.workshop(add, step)
 				offset = at(0, Crossbow.HEIGHT, 0) * CFrame.Angles(0, math.pi, 0) * offset
 			end
 			local small = CFrame.new(offset.Position * TOWER_SCALE) * offset.Rotation
-			add(size * TOWER_SCALE, at(x, 0.5, 3.4) * small, color, if round then "cylinder" else nil)
+			add(size * TOWER_SCALE, at(x, 0.5, 3.4) * small, color, if round then "cylinder" else nil, material)
 		end)
 	end
 end
@@ -162,21 +162,21 @@ local function emptyPlot(add: Add)
 	add(Vector3.new(1.1, 0.35, 0.2), at(0, 2.6, 0.45), GOLD)
 end
 
-local function piece(parent: Instance, size: Vector3, color: Color3, shape: string?, neon: boolean?): BasePart
-	local material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+local function piece(parent: Instance, size: Vector3, color: Color3, shape: string?, material: Enum.Material?): BasePart
+	local surface = material or Enum.Material.SmoothPlastic
 	if shape == "wedge" then
 		local wedge = Instance.new("WedgePart")
 		wedge.Anchored = true
 		wedge.CanCollide = false
 		wedge.CanQuery = false
 		wedge.CanTouch = false
-		wedge.Material = material
+		wedge.Material = surface
 		wedge.Size = size
 		wedge.Color = color
 		wedge.Parent = parent
 		return wedge
 	end
-	local part = Figures.part(parent, size, color, material)
+	local part = Figures.part(parent, size, color, surface)
 	if shape == "ball" then
 		part.Shape = Enum.PartType.Ball
 	elseif shape == "cylinder" then
@@ -227,10 +227,10 @@ local function rebuild(self: any, name: string, level: number)
 	table.clear(building.pieces)
 	building.level = level
 	local scale = 0.92 + 0.02 * level
-	local function add(size: Vector3, offset: CFrame, color: Color3, shape: string?, neon: boolean?)
+	local function add(size: Vector3, offset: CFrame, color: Color3, shape: string?, material: Enum.Material?)
 		local scaled = CFrame.new(offset.Position * scale) * offset.Rotation
 		table.insert(building.pieces, {
-			part = piece(self.folder, size * scale, color, shape, neon),
+			part = piece(self.folder, size * scale, color, shape, material),
 			size = size * scale,
 			offset = scaled,
 		})

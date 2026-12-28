@@ -773,13 +773,16 @@ function UI.new(callbacks: Callbacks): UI
 	baseLayer.Visible = false
 	local baseCoinsPill, baseCoins = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, "coin")
 	baseCoinsPill.Parent = baseLayer
-	label({
+	local baseTitle = label({
 		Text = "YOUR BASE",
 		TextColor3 = GOLD,
-		Position = UDim2.new(0, 60, 0, 0),
-		Size = UDim2.new(1, -190, 0, 34),
 		Parent = baseLayer,
 	})
+	arrange(function()
+		-- Centred when there is room; on a phone it sits between the cross and the coins.
+		baseTitle.Position = if wide then UDim2.new(0, 130, 0, 0) else UDim2.new(0, 60, 0, 0)
+		baseTitle.Size = UDim2.new(1, if wide then -260 else -190, 0, 34)
+	end)
 	local leaveButton = button({ BackgroundColor3 = RED, Size = UDim2.fromOffset(48, 44) }, 14, {
 		Icons.new("cross", UDim2.fromScale(0.18, 0.12), UDim2.fromScale(0.64, 0.68)),
 	})

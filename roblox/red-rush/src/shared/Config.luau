@@ -80,7 +80,7 @@ Config.Picks = {
 }
 
 Config.Towers = {
-	spots = { { 12, 4 }, { -12, 4 }, { 12, 12 }, { -12, 12 } }, -- x and depth
+	spots = { { 11.4, 4 }, { -11.4, 4 }, { 11.4, 12 }, { -11.4, 12 } }, -- x and depth
 	interval = 0.6, -- seconds between bolts
 	power = 0.2, -- firepower of one tower compared with the whole squad
 	boltSpeed = 95,
@@ -133,7 +133,7 @@ Config.Level = {
 	baseHealth = 16,
 	healthGrowth = 1.93, -- per level
 	-- Shapes the curve level by level: a gentle start, then a push in the middle. Later levels use 1.
-	shapeHealth = { 0.45, 0.6, 0.8, 1, 1.7, 1.9, 1.9, 1.3 },
+	shapeHealth = { 0.45, 0.6, 0.8, 1, 1.4, 1.5, 1.7, 1.3 },
 	easeCrowd = { 0.65, 0.8, 0.9 },
 	healthRamp = 13, -- extra health at the end of a level compared with its start
 	baseCoins = 1.7,
