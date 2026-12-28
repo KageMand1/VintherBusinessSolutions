@@ -1,0 +1,166 @@
+--!strict
+-- Runs the game on the player's device: home screen -> run -> result -> home screen.
+
+local GuiService = game:GetService("GuiService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Economy = require(Shared.Economy)
+local Sim = require(Shared.Sim)
+
+local Input = require(script.Parent.Input)
+local Sfx = require(script.Parent.Sfx)
+local Stage = require(script.Parent.Stage)
+local UI = require(script.Parent.UI)
+
+local Action = ReplicatedStorage:WaitForChild("Action") :: RemoteFunction
+
+local MAX_STEPS_PER_FRAME = 6 -- on a very slow device the game slows down instead of freezing
+local END_PAUSE = 0.9 -- seconds between the end of a run and the result screen
+
+local profile: Economy.Profile = Economy.newProfile()
+local clockOffset = 0
+local sim: Sim.Sim? = nil
+local unusedTime = 0
+local busy = false
+
+local stage = Stage.new()
+local ui: UI.UI
+
+-- Sends one request to the server. Returns nil if it failed or another one is still running.
+local function request(action: string, argument: any?): any
+	if busy then
+		return nil
+	end
+	busy = true
+	ui:setBusy(true)
+	local success, reply = pcall(function()
+		return Action:InvokeServer(action, argument)
+	end)
+	busy = false
+	ui:setBusy(false)
+
+	if not success or type(reply) ~= "table" then
+		ui:toast("Connection problem, try again")
+		return nil
+	end
+	if reply.profile then
+		profile = reply.profile
+		clockOffset = reply.now - os.time()
+		ui:setProfile(profile, clockOffset)
+	end
+	return reply
+end
+
+local function goHome()
+	sim = nil
+	stage:clear()
+	stage:setLevel(profile.level)
+	ui:showHome()
+end
+
+local function play()
+	if sim then
+		return
+	end
+	local reply = request("start")
+	if not reply or not reply.ok then
+		return
+	end
+	local newSim = Sim.new(reply.level, reply.loadout)
+	Input.reset(newSim.x)
+	unusedTime = 0
+	stage:clear()
+	stage:setLevel(reply.level)
+	ui:showRun(reply.level)
+	sim = newSim
+end
+
+local function endRun(finished: Sim.Sim)
+	task.wait(END_PAUSE)
+	local reply = request("finish", {
+		coins = finished.coins,
+		progress = Sim.progress(finished),
+		won = finished.state == "won",
+	})
+	if reply and reply.ok then
+		ui:showResult(reply.result)
+	else
+		goHome()
+	end
+end
+
+ui = UI.new({
+	play = play,
+	continue = goHome,
+	buy = function(track)
+		local reply = request("buy", track)
+		if reply and reply.ok then
+			Sfx.play("buy")
+		end
+	end,
+	chest = function()
+		local reply = request("chest")
+		if reply and reply.ok then
+			Sfx.play("reward")
+			ui:toast(`Chest: +{reply.coins} 💰  +{reply.gems} 💎`)
+		end
+	end,
+})
+
+local function stepRun(current: Sim.Sim, dt: number)
+	if current.state == "running" then
+		local target = Input.update(dt)
+		unusedTime = math.min(unusedTime + dt, Sim.STEP * MAX_STEPS_PER_FRAME)
+		while unusedTime >= Sim.STEP do
+			unusedTime -= Sim.STEP
+			Sim.step(current, Sim.STEP, target)
+		end
+		if current.state ~= "running" then
+			task.spawn(endRun, current)
+		end
+	end
+
+	for _, event in current.events do
+		stage:event(event)
+		Sfx.play(event.kind)
+	end
+	table.clear(current.events)
+
+	stage:render(current, dt)
+	ui:updateRun(
+		current.coins * current.loadout.income,
+		current.soldiers,
+		Sim.progress(current),
+		profile.best,
+		current.rapidLeft,
+		current.boss ~= nil
+	)
+end
+
+GuiService.TouchControlsEnabled = false
+Input.start()
+
+local sinceTick = 0
+RunService.RenderStepped:Connect(function(dt)
+	local current = sim
+	if current then
+		stepRun(current, dt)
+	else
+		stage:idle(profile.soldiers, profile.weapon, dt)
+		sinceTick += dt
+		if sinceTick >= 1 then
+			sinceTick = 0
+			ui:tick()
+		end
+	end
+	stage:updateCamera(dt)
+end)
+
+local reply = request("load")
+goHome()
+-- New players go straight into the action instead of a menu.
+if reply and reply.ok and profile.runs == 0 then
+	play()
+end

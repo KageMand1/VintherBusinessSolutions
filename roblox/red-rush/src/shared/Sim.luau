@@ -1,0 +1,376 @@
+--!strict
+-- One run of the game as plain data: no Instances, so it is fast on phones and can be tested
+-- outside Roblox. x is sideways on the road, depth is the distance in front of the squad.
+
+local Config = require("./Config")
+local Economy = require("./Economy")
+local LevelGen = require("./LevelGen")
+
+export type Enemy = {
+	kind: string,
+	x: number,
+	depth: number,
+	hp: number,
+	maxHp: number,
+	coins: number,
+	offset: number, -- where in the squad it aims, so enemies do not stack up
+	phase: number,
+	dead: boolean,
+}
+export type Bullet = { x: number, depth: number, vx: number, damage: number, pierce: number, last: Enemy? }
+export type Barrel = { depth: number, hp: number, maxHp: number, reward: LevelGen.Reward }
+export type Gate = { depth: number, left: LevelGen.Reward, right: LevelGen.Reward }
+export type Event = { kind: string, x: number, depth: number, amount: number, text: string? }
+
+export type Sim = {
+	level: LevelGen.Level,
+	loadout: Economy.Loadout,
+	time: number,
+	x: number,
+	soldiers: number,
+	power: number,
+	rapidLeft: number,
+	coins: number, -- before the income upgrade
+	state: "running" | "won" | "lost",
+	boss: Enemy?,
+	enemies: { Enemy },
+	bullets: { Bullet },
+	barrels: { Barrel },
+	gates: { Gate },
+	events: { Event }, -- things that happened; the client reads and clears these
+	cooldown: number,
+	bossCooldown: number,
+	nextSpawn: number,
+	nextBarrel: number,
+	nextGate: number,
+}
+
+local Sim = {}
+
+Sim.STEP = 1 / 60
+local COLUMN = 2 -- width of the buckets used to find what a bullet hits
+local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
+
+function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
+	return {
+		level = LevelGen.get(levelNumber),
+		loadout = loadout,
+		time = 0,
+		x = 4,
+		soldiers = loadout.soldiers,
+		power = 1,
+		rapidLeft = 0,
+		coins = 0,
+		state = "running" :: "running",
+		boss = nil,
+		enemies = {},
+		bullets = {},
+		barrels = {},
+		gates = {},
+		events = {},
+		cooldown = 0,
+		bossCooldown = 0,
+		nextSpawn = 1,
+		nextBarrel = 1,
+		nextGate = 1,
+	}
+end
+
+-- Position of soldier number i relative to the squad's centre (sideways, forwards).
+function Sim.formation(i: number): (number, number)
+	local radius = Config.Squad.spacing * math.sqrt(i - 1)
+	local angle = (i - 1) * GOLDEN_ANGLE
+	return math.cos(angle) * radius, math.sin(angle) * radius
+end
+
+function Sim.squadRadius(soldiers: number): number
+	return Config.Squad.spacing * math.sqrt(math.max(0, soldiers - 1)) + 0.8
+end
+
+function Sim.progress(sim: Sim): number
+	if sim.state == "won" then
+		return 1
+	end
+	local bossShare = Config.Level.bossShare
+	local progress = math.min(1, sim.time / sim.level.seconds) * (1 - bossShare)
+	if sim.boss then
+		progress += bossShare * 0.99 * (1 - math.max(0, sim.boss.hp) / sim.boss.maxHp)
+	end
+	return progress
+end
+
+function Sim.rewardText(reward: LevelGen.Reward): string
+	if reward.kind == "add" then
+		return "+" .. reward.amount
+	elseif reward.kind == "multiply" then
+		return "x" .. reward.amount
+	elseif reward.kind == "power" then
+		return "DAMAGE +" .. math.floor(reward.amount * 100 + 0.5) .. "%"
+	end
+	return "RAPID FIRE"
+end
+
+local function emit(sim: Sim, kind: string, x: number, depth: number, amount: number, text: string?)
+	table.insert(sim.events, { kind = kind, x = x, depth = depth, amount = amount, text = text })
+end
+
+local function giveReward(sim: Sim, reward: LevelGen.Reward)
+	if reward.kind == "add" then
+		sim.soldiers = math.min(Config.Squad.max, sim.soldiers + reward.amount)
+	elseif reward.kind == "multiply" then
+		sim.soldiers = math.min(Config.Squad.max, sim.soldiers * reward.amount)
+	elseif reward.kind == "power" then
+		sim.power += reward.amount
+	elseif reward.kind == "rapid" then
+		sim.rapidLeft = math.max(sim.rapidLeft, reward.amount)
+	end
+	emit(sim, "reward", sim.x, 0, reward.amount, Sim.rewardText(reward))
+end
+
+local function loseSoldiers(sim: Sim, amount: number)
+	sim.soldiers = math.max(0, sim.soldiers - amount)
+	emit(sim, "hurt", sim.x, 0, amount)
+	if sim.soldiers == 0 then
+		sim.state = "lost"
+	end
+end
+
+local function spawnDue(sim: Sim)
+	local level = sim.level
+	while true do
+		local entry = level.spawns[sim.nextSpawn]
+		if not entry or entry.t > sim.time then
+			break
+		end
+		-- When the road is full, wait. Nothing is skipped, so the coin limit still holds.
+		if entry.kind ~= "boss" and #sim.enemies >= Config.Horde.maxAlive then
+			break
+		end
+		sim.nextSpawn += 1
+		local enemy: Enemy = {
+			kind = entry.kind,
+			x = entry.x,
+			depth = entry.depth,
+			hp = entry.hp,
+			maxHp = entry.hp,
+			coins = entry.coins,
+			offset = ((sim.nextSpawn * 0.618) % 1) * 2 - 1,
+			phase = (sim.nextSpawn * 1.7) % (2 * math.pi),
+			dead = false,
+		}
+		table.insert(sim.enemies, enemy)
+		if entry.kind == "boss" then
+			sim.boss = enemy
+			emit(sim, "boss", enemy.x, enemy.depth, 0)
+		end
+	end
+
+	local barrel = level.barrels[sim.nextBarrel]
+	if barrel and barrel.t <= sim.time then
+		sim.nextBarrel += 1
+		table.insert(sim.barrels, {
+			depth = Config.Road.spawnDepth,
+			hp = barrel.hp,
+			maxHp = barrel.hp,
+			reward = barrel.reward,
+		})
+	end
+
+	local gate = level.gates[sim.nextGate]
+	if gate and gate.t <= sim.time then
+		sim.nextGate += 1
+		table.insert(sim.gates, { depth = Config.Road.spawnDepth, left = gate.left, right = gate.right })
+	end
+end
+
+local function shoot(sim: Sim, dt: number)
+	local weapon = Config.Weapons[sim.loadout.weapon]
+	sim.cooldown -= dt
+	if sim.cooldown > 0 then
+		return
+	end
+	local rate = weapon.rate * sim.loadout.rate * (if sim.rapidLeft > 0 then 1.7 else 1)
+	sim.cooldown = math.max(0, sim.cooldown + 1 / rate)
+
+	local shooters = math.min(sim.soldiers, Config.Squad.bulletsPerVolley)
+	local damage = weapon.damage * sim.loadout.damage * sim.power * sim.soldiers / shooters
+	for i = 1, shooters do
+		-- Spread the shooters evenly over the squad, not only its middle.
+		local x, forward = Sim.formation(1 + math.floor((i - 1) * sim.soldiers / shooters))
+		for pellet = 1, weapon.pellets do
+			local fan = if weapon.pellets == 1 then 0 else (pellet - 1) / (weapon.pellets - 1) * 2 - 1
+			table.insert(sim.bullets, {
+				x = sim.x + x,
+				depth = forward + 1.5,
+				vx = fan * weapon.spread,
+				damage = damage,
+				pierce = weapon.pierce,
+				last = nil,
+			})
+		end
+	end
+	emit(sim, "shot", sim.x, 0, shooters)
+end
+
+local function killEnemy(sim: Sim, enemy: Enemy)
+	enemy.dead = true
+	sim.coins += enemy.coins
+	emit(sim, "kill", enemy.x, enemy.depth, enemy.coins, enemy.kind)
+	if enemy == sim.boss and sim.state == "running" then
+		sim.state = "won"
+	end
+end
+
+local function hitBarrel(sim: Sim, barrel: Barrel, damage: number)
+	barrel.hp -= damage
+	if barrel.hp <= 0 then
+		emit(sim, "break", Config.Road.powerLaneX, barrel.depth, 0)
+		giveReward(sim, barrel.reward)
+	end
+end
+
+local function moveBullets(sim: Sim, dt: number)
+	local columns: { [number]: { Enemy } } = {}
+	for _, enemy in sim.enemies do
+		local radius = Config.Enemies[enemy.kind].radius + 0.4
+		for column = math.floor((enemy.x - radius) / COLUMN), math.floor((enemy.x + radius) / COLUMN) do
+			local list = columns[column]
+			if list then
+				table.insert(list, enemy)
+			else
+				columns[column] = { enemy }
+			end
+		end
+	end
+
+	local speed = Config.Squad.bulletSpeed
+	local bullets = sim.bullets
+	for i = #bullets, 1, -1 do
+		local bullet = bullets[i]
+		local from = bullet.depth
+		bullet.depth += speed * dt
+		bullet.x += bullet.vx * dt
+		local alive = bullet.depth < Config.Road.spawnDepth + 5 and math.abs(bullet.x) < Config.Road.halfWidth + 1
+
+		if alive then
+			for _, barrel in sim.barrels do
+				if
+					barrel.hp > 0
+					and bullet.x < Config.Road.laneSplit
+					and from <= barrel.depth + 1.5
+					and bullet.depth >= barrel.depth - 1.5
+				then
+					hitBarrel(sim, barrel, bullet.damage)
+					alive = false
+					break
+				end
+			end
+		end
+
+		local list = columns[math.floor(bullet.x / COLUMN)]
+		while alive and list do
+			local nearest: Enemy? = nil
+			for _, enemy in list do
+				if not enemy.dead and enemy ~= bullet.last and (not nearest or enemy.depth < nearest.depth) then
+					local radius = Config.Enemies[enemy.kind].radius + 0.4
+					if
+						math.abs(enemy.x - bullet.x) <= radius
+						and enemy.depth + radius >= from
+						and enemy.depth - radius <= bullet.depth
+					then
+						nearest = enemy
+					end
+				end
+			end
+			if not nearest then
+				break
+			end
+			nearest.hp -= bullet.damage
+			bullet.last = nearest
+			if nearest.hp <= 0 then
+				killEnemy(sim, nearest)
+			end
+			bullet.pierce -= 1
+			alive = bullet.pierce >= 0
+		end
+
+		if not alive then
+			bullets[i] = bullets[#bullets]
+			bullets[#bullets] = nil
+		end
+	end
+end
+
+local function moveEnemies(sim: Sim, dt: number)
+	local horde = Config.Horde
+	local radius = Sim.squadRadius(sim.soldiers)
+	local enemies = sim.enemies
+	sim.bossCooldown -= dt
+	for i = #enemies, 1, -1 do
+		local enemy = enemies[i]
+		if not enemy.dead and sim.state == "running" then
+			local kind = Config.Enemies[enemy.kind]
+			enemy.depth = math.max(horde.contactDepth, enemy.depth - kind.speed * dt)
+			if enemy.depth < horde.homeDepth then
+				local target = sim.x + enemy.offset * radius
+				local reach = horde.homeSpeed * dt * (if enemy.depth <= horde.contactDepth then 3 else 1)
+				enemy.x += math.clamp(target - enemy.x, -reach, reach)
+			end
+			if enemy.depth <= horde.contactDepth and math.abs(enemy.x - sim.x) <= radius + kind.radius then
+				if enemy == sim.boss then
+					if sim.bossCooldown <= 0 then
+						sim.bossCooldown = 0.12
+						loseSoldiers(sim, kind.bite)
+					end
+				else
+					enemy.dead = true
+					loseSoldiers(sim, kind.bite)
+				end
+			end
+		end
+		if enemy.dead then
+			enemies[i] = enemies[#enemies]
+			enemies[#enemies] = nil
+		end
+	end
+end
+
+local function moveProps(sim: Sim, dt: number)
+	local distance = Config.Road.scrollSpeed * dt
+	for i = #sim.barrels, 1, -1 do
+		local barrel = sim.barrels[i]
+		barrel.depth -= distance
+		if barrel.hp <= 0 or barrel.depth < -8 then
+			table.remove(sim.barrels, i)
+		end
+	end
+	for i = #sim.gates, 1, -1 do
+		local gate = sim.gates[i]
+		gate.depth -= distance
+		if gate.depth <= 0 then
+			table.remove(sim.gates, i)
+			giveReward(sim, if sim.x < 0 then gate.left else gate.right)
+		end
+	end
+end
+
+-- Advances the run by dt seconds. Call with Sim.STEP. targetX is where the player wants the squad.
+function Sim.step(sim: Sim, dt: number, targetX: number)
+	if sim.state ~= "running" then
+		return
+	end
+	sim.time += dt
+	sim.rapidLeft = math.max(0, sim.rapidLeft - dt)
+
+	local limit = Config.Road.halfWidth - 1
+	local reach = Config.Squad.moveSpeed * dt
+	sim.x += math.clamp(math.clamp(targetX, -limit, limit) - sim.x, -reach, reach)
+
+	spawnDue(sim)
+	shoot(sim, dt)
+	moveBullets(sim, dt)
+	moveEnemies(sim, dt)
+	moveProps(sim, dt)
+end
+
+return Sim

@@ -1,0 +1,933 @@
+--!strict
+-- Draws the game. Sim is plain data; this module shows it with pooled local parts.
+-- render/idle and event only queue part movement. updateCamera must be called every frame:
+-- it animates the effects and moves everything with a single BulkMoveTo.
+
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Sim = require(Shared.Sim)
+local Format = require(Shared.Format)
+local Figures = require(script.Parent.Figures)
+
+type Figure = Figures.Figure
+
+type EnemyView = { figure: Figure, kind: string, seen: number, hp: number }
+type BarrelView = {
+	parts: { BasePart },
+	offsets: { CFrame },
+	hpGui: BillboardGui,
+	hpLabel: TextLabel,
+	rewardGui: BillboardGui,
+	rewardLabel: TextLabel,
+	seen: number,
+	hp: number,
+	jolt: number,
+}
+type GateView = {
+	parts: { BasePart },
+	offsets: { CFrame },
+	guis: { BillboardGui },
+	labels: { TextLabel },
+	seen: number,
+}
+type FloatText = {
+	part: BasePart,
+	gui: BillboardGui,
+	label: TextLabel,
+	stroke: UIStroke,
+	position: Vector3,
+	age: number,
+	life: number,
+	fade: number,
+	active: boolean,
+}
+type Puff = {
+	part: Part,
+	position: Vector3,
+	velocity: Vector3,
+	size: number,
+	age: number,
+	life: number,
+	active: boolean,
+}
+type Flash = { part: Part, left: number }
+type Scroller = { part: BasePart, offset: CFrame, depth: number }
+
+local ROAD = Config.Road
+local ROAD_NEAR, ROAD_FAR = -40, 170
+local ROAD_LENGTH = ROAD_FAR - ROAD_NEAR
+local BULLET_HEIGHT = 1.7
+local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
+local FOV = 70
+local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
+local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
+local ENEMY_PREWARM: { [string]: number } = { grunt = 90, runner = 30, brute = 10, boss = 1 }
+local STRIDE: { [string]: number } = { grunt = 11, runner = 16, brute = 7.5, boss = 5 }
+
+local Stage = {}
+Stage.__index = Stage
+
+local function rgb(color: { number }): Color3
+	return Color3.fromRGB(color[1], color[2], color[3])
+end
+
+local function setText(label: TextLabel, text: string)
+	if label.Text ~= text then
+		label.Text = text
+	end
+end
+
+local function setEnabled(gui: BillboardGui, enabled: boolean)
+	if gui.Enabled ~= enabled then
+		gui.Enabled = enabled
+	end
+end
+
+local function hidden(parent: Instance): Part
+	local part = Figures.part(parent, Vector3.one * 0.2, Color3.new())
+	part.Transparency = 1
+	return part
+end
+
+local function newBarrel(parent: Instance): BarrelView
+	local parts: { BasePart } = {}
+	local offsets: { CFrame } = {}
+	local upright = CFrame.Angles(0, 0, math.rad(90))
+	local function drum(height: number, width: number, y: number, color: Color3)
+		local part = Figures.part(parent, Vector3.new(height, width, width), color)
+		part.Shape = Enum.PartType.Cylinder
+		table.insert(parts, part)
+		table.insert(offsets, CFrame.new(0, y, 0) * upright)
+	end
+	local band = Color3.fromRGB(70, 74, 92)
+	drum(4.4, 6.6, 2.2, Color3.fromRGB(196, 118, 52))
+	drum(0.5, 7, 0.9, band)
+	drum(0.5, 7, 3.5, band)
+	drum(0.3, 5.6, 4.5, Color3.fromRGB(255, 196, 70))
+	local anchor = hidden(parent)
+	table.insert(parts, anchor)
+	table.insert(offsets, CFrame.new(0, 3, 0))
+	local hpGui, hpLabel = Figures.label(anchor, 7, 3.4, 0)
+	local rewardGui, rewardLabel = Figures.label(anchor, 9, 2, 3.8)
+	rewardLabel.TextColor3 = Color3.fromRGB(255, 232, 90)
+	return {
+		parts = parts,
+		offsets = offsets,
+		hpGui = hpGui,
+		hpLabel = hpLabel,
+		rewardGui = rewardGui,
+		rewardLabel = rewardLabel,
+		seen = 0,
+		hp = 0,
+		jolt = 0,
+	}
+end
+
+-- Parts 1 and 2 are the translucent halves (left, right).
+local function newGate(parent: Instance): GateView
+	local parts: { BasePart } = {}
+	local offsets: { CFrame } = {}
+	local function add(size: Vector3, position: Vector3, color: Color3): Part
+		local part = Figures.part(parent, size, color)
+		table.insert(parts, part)
+		table.insert(offsets, CFrame.new(position))
+		return part
+	end
+	local half = ROAD.halfWidth
+	for _, side in { -1, 1 } do
+		add(Vector3.new(half - 0.6, 6, 0.3), Vector3.new(side * half / 2, 3.2, 0), Color3.new()).Transparency = 0.5
+	end
+	local frame = Color3.fromRGB(245, 245, 255)
+	for _, x in { -half, 0, half } do
+		add(Vector3.new(0.7, 7.4, 0.7), Vector3.new(x, 3.7, 0), frame)
+	end
+	add(Vector3.new(half * 2 + 0.7, 0.6, 0.8), Vector3.new(0, 7.1, 0), frame)
+	local guis: { BillboardGui } = {}
+	local labels: { TextLabel } = {}
+	for _, side in { -1, 1 } do
+		local anchor = hidden(parent)
+		table.insert(parts, anchor)
+		table.insert(offsets, CFrame.new(side * half / 2, 3.6, 0))
+		local gui, label = Figures.label(anchor, half - 1.5, 3, 0)
+		table.insert(guis, gui)
+		table.insert(labels, label)
+	end
+	return { parts = parts, offsets = offsets, guis = guis, labels = labels, seen = 0 }
+end
+
+local function newText(parent: Instance): FloatText
+	local part = hidden(parent)
+	local gui, label = Figures.label(part, 4, 1.6, 0)
+	return {
+		part = part,
+		gui = gui,
+		label = label,
+		stroke = label:FindFirstChildOfClass("UIStroke") :: UIStroke,
+		position = Vector3.zero,
+		age = 0,
+		life = 1,
+		fade = 0,
+		active = false,
+	}
+end
+
+-- Road, railings, causeway piers, floating rocks and the props that scroll past.
+local function buildWorld(self: any)
+	local folder = self.folder
+	local function block(size: Vector3, x: number, y: number, depth: number, color: Color3, theme: string?): Part
+		local part = Figures.part(folder, size, color)
+		part.CFrame = CFrame.new(x, y, -depth)
+		if theme then
+			table.insert(self.themed[theme], part)
+		end
+		return part
+	end
+	local function scroll(part: Part, x: number, y: number, depth: number)
+		table.insert(self.scrollers, { part = part, offset = CFrame.new(x, y, 0), depth = depth })
+		part.CFrame = CFrame.new(x, y, -depth)
+	end
+
+	local grey = Color3.new(0.5, 0.5, 0.5)
+	local white = Color3.fromRGB(245, 245, 250)
+	local stone = Color3.fromRGB(214, 208, 198)
+	local middle = (ROAD_NEAR + ROAD_FAR) / 2
+	local half = ROAD.halfWidth
+
+	block(Vector3.new(2048, 2, 2048), 0, -31, 200, grey, "ground")
+	local road = block(Vector3.new(half * 2 + 2, 3, ROAD_LENGTH), 0, -1.5, middle, grey, "road")
+	road.Material = Enum.Material.SmoothPlastic
+	for _, side in { -1, 1 } do
+		block(Vector3.new(0.8, 0.7, ROAD_LENGTH), side * (half + 1), 0.25, middle, grey, "trim")
+		block(Vector3.new(0.35, 0.35, ROAD_LENGTH), side * (half + 1), 1.7, middle, white)
+		block(Vector3.new(0.9, 0.5, ROAD_LENGTH), side * (half + 1), -3, middle, stone)
+	end
+	for depth = ROAD_NEAR + 15, ROAD_FAR, 34 do
+		block(Vector3.new(half * 1.6, 27, 5), 0, -16.5, depth, stone)
+	end
+
+	-- Low wall between the power-up lane and the horde lane.
+	block(Vector3.new(0.7, 0.8, 99), ROAD.laneSplit, 0.4, 75.5, grey, "trim")
+	block(Vector3.new(1, 1.4, 1), ROAD.laneSplit, 0.7, 26, white)
+
+	-- Lane dashes and railing posts.
+	for i = 0, 20 do
+		local depth = i * ROAD_LENGTH / 21
+		for _, x in { -half + 0.6, 4.25 } do
+			scroll(Figures.part(folder, Vector3.new(0.35, 0.1, 4), white), x, 0.04, depth)
+		end
+		for _, side in { -1, 1 } do
+			scroll(Figures.part(folder, Vector3.new(0.6, 1.9, 0.6), white), side * (half + 1), 0.95, depth)
+		end
+	end
+
+	-- Towers and banners take turns along both sides.
+	for i = 0, 5 do
+		local depth = i * ROAD_LENGTH / 6
+		for _, side in { -1, 1 } do
+			local x = side * (half + 3.2)
+			local function prop(size: Vector3, dx: number, y: number, color: Color3, theme: string?)
+				local part = Figures.part(folder, size, color)
+				if theme then
+					table.insert(self.themed[theme], part)
+				end
+				scroll(part, x + side * dx, y, depth)
+			end
+			if (i + (if side > 0 then 1 else 0)) % 2 == 0 then
+				prop(Vector3.new(3.4, 36, 3.4), 0, -12, stone) -- stands on the ground far below
+				prop(Vector3.new(4.4, 0.8, 4.4), 0, 6.4, grey, "trim")
+				prop(Vector3.new(3, 1.8, 3), 0, 7.7, white)
+				prop(Vector3.new(4.6, 1, 4.6), 0, 9.1, Color3.fromRGB(50, 110, 235))
+			else
+				prop(Vector3.new(0.5, 10, 0.5), -1, 3, white)
+				prop(Vector3.new(2.6, 3.6, 0.2), 0.4, 6, grey, "trim")
+				prop(Vector3.new(1.2, 1.2, 0.3), 0.4, 6.2, white)
+				prop(Vector3.new(1.1, 1.1, 1.1), -1, 8.4, Color3.fromRGB(255, 240, 150))
+				prop(Vector3.new(2.4, 29, 2.4), -1, -15.5, stone)
+			end
+		end
+	end
+
+	-- Floating rocks far out to the sides.
+	for i = 1, 14 do
+		local side = if i % 2 == 0 then 1 else -1
+		local x = side * (34 + (i * 37) % 41)
+		local depth = -10 + (i * 53) % 190
+		local width = 7 + (i * 7) % 9
+		local height = 8 + (i * 11) % 22
+		local turn = CFrame.Angles(0, i * 0.9, 0)
+		local rock = block(Vector3.new(width, height, width), x, 0, depth, grey, "rock")
+		local cap = block(Vector3.new(width + 1, 1.6, width + 1), x, 0, depth, grey, "trim")
+		rock.CFrame = CFrame.new(x, height / 2 - 24, -depth) * turn
+		cap.CFrame = CFrame.new(x, height - 23.2, -depth) * turn
+	end
+end
+
+local function push(self: any, part: BasePart, cframe: CFrame)
+	table.insert(self.moveParts, part)
+	table.insert(self.moveCFrames, cframe)
+end
+
+local function place(self: any, figure: Figure, root: CFrame, swing: number)
+	local parts, offsets, pivots, swings = figure.parts, figure.offsets, figure.pivots, figure.swings
+	local moveParts, moveCFrames = self.moveParts, self.moveCFrames
+	local n = #moveParts
+	for i = 1, #parts do
+		local amount = swings[i]
+		n += 1
+		moveParts[n] = parts[i]
+		moveCFrames[n] = if amount == 0
+			then root * offsets[i]
+			else root * pivots[i] * CFrame.Angles(swing * amount, 0, 0) * offsets[i]
+	end
+end
+
+local function park(self: any, parts: { BasePart })
+	for _, part in parts do
+		push(self, part, Figures.PARKED)
+	end
+end
+
+local function flush(self: any)
+	if #self.moveParts > 0 then
+		workspace:BulkMoveTo(self.moveParts, self.moveCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+		table.clear(self.moveParts)
+		table.clear(self.moveCFrames)
+	end
+end
+
+local function newBullet(self: any): Part
+	local part = Figures.part(self.folder, self.bulletSize, self.bulletColor, Enum.Material.Neon)
+	table.insert(self.bulletPool, part)
+	return part
+end
+
+local function setWeapon(self: any, tier: number)
+	if self.weapon == tier then
+		return
+	end
+	self.weapon = tier
+	local color = rgb(Config.Weapons[tier].color)
+	self.bulletColor = color
+	self.bulletSize = Vector3.new(0.22 + tier * 0.03, 0.22 + tier * 0.03, 1.6 + tier * 0.35)
+	for _, bullet in self.bulletPool do
+		bullet.Color = color
+		bullet.Size = self.bulletSize
+	end
+	for _, soldier in self.soldiers do
+		Figures.setGun(soldier, tier, color)
+	end
+	for _, flash in self.flashes do
+		flash.part.Color = color
+	end
+end
+
+-- Squad around (x, 0). New soldiers slide in from behind their slot.
+local function drawSquad(self: any, x: number, count: number, dt: number, running: boolean)
+	local blend = 1 - math.exp(-12 * dt)
+	local clock = self.clock
+	count = math.min(count, #self.soldiers)
+	for i = 1, count do
+		local sideways, forwards = Sim.formation(i)
+		local slot = self.slots[i]
+		if i > self.shownSoldiers then
+			slot = Vector2.new(sideways * 1.3, forwards - 4)
+		end
+		slot = slot:Lerp(Vector2.new(sideways, forwards), blend)
+		self.slots[i] = slot
+		local bob, swing, lean
+		if running then
+			local step = clock * 11 + i * 1.3
+			bob, swing, lean = math.abs(math.sin(step)) * 0.18, math.sin(step) * 0.55, -0.06
+		else
+			bob, swing, lean = math.sin(clock * 2.2 + i * 0.7) * 0.07 + 0.07, 0, 0
+		end
+		local root = CFrame.new(x + slot.X, bob, -slot.Y)
+		place(self, self.soldiers[i], if lean == 0 then root else root * CFrame.Angles(lean, 0, 0), swing)
+	end
+	for i = count + 1, self.shownSoldiers do
+		park(self, self.soldiers[i].parts)
+	end
+	self.shownSoldiers = count
+	self.focusX = x
+end
+
+local function acquireEnemy(self: any, kind: string): EnemyView
+	local view = table.remove(self.enemyPools[kind])
+	if not view then
+		local figure = Figures.enemy(self.folder, kind, Config.Enemies[kind].scale)
+		view = { figure = figure, kind = kind, seen = 0, hp = -1 }
+	end
+	view.hp = -1
+	return view
+end
+
+local function releaseEnemy(self: any, view: EnemyView)
+	park(self, view.figure.parts)
+	if view.figure.gui then
+		setEnabled(view.figure.gui, false)
+	end
+	table.insert(self.enemyPools[view.kind], view)
+end
+
+local function drawEnemies(self: any, sim: Sim.Sim)
+	local frame = self.frame
+	local views = self.enemyViews
+	for _, enemy in sim.enemies do
+		if enemy.dead then
+			continue
+		end
+		local view = views[enemy]
+		if not view then
+			view = acquireEnemy(self, enemy.kind)
+			views[enemy] = view
+		end
+		view.seen = frame
+		local scale = Config.Enemies[enemy.kind].scale
+		local step = sim.time * STRIDE[enemy.kind] + enemy.phase
+		local wave = math.sin(step)
+		local lean = if enemy.kind == "runner" then 0.32 else 0.1
+		local root = CFrame.new(enemy.x, math.abs(wave) * 0.25 * scale, -enemy.depth)
+			* CFrame.Angles(lean, 0, wave * 0.07)
+		place(self, view.figure, root, wave * 0.75)
+
+		local gui, label = view.figure.gui, view.figure.label
+		if gui and label and view.hp ~= enemy.hp then
+			view.hp = enemy.hp
+			setEnabled(gui, enemy.kind == "boss" or enemy.hp < enemy.maxHp)
+			setText(label, Format.short(math.max(1, math.ceil(enemy.hp))))
+		end
+	end
+	for enemy, view in views do
+		if view.seen ~= frame then
+			views[enemy] = nil
+			releaseEnemy(self, view)
+		end
+	end
+end
+
+local function drawBullets(self: any, bullets: { Sim.Bullet })
+	local pool = self.bulletPool
+	for i, bullet in bullets do
+		local part = pool[i] or newBullet(self)
+		local cframe = CFrame.new(bullet.x, BULLET_HEIGHT, -bullet.depth)
+		if bullet.vx ~= 0 then
+			cframe *= CFrame.Angles(0, -math.atan2(bullet.vx, Config.Squad.bulletSpeed), 0)
+		end
+		push(self, part, cframe)
+	end
+	for i = #bullets + 1, self.shownBullets do
+		push(self, pool[i], Figures.PARKED)
+	end
+	self.shownBullets = #bullets
+end
+
+local function releaseBarrel(self: any, view: BarrelView)
+	park(self, view.parts)
+	setEnabled(view.hpGui, false)
+	setEnabled(view.rewardGui, false)
+	table.insert(self.barrelPool, view)
+end
+
+local function drawBarrels(self: any, barrels: { Sim.Barrel }, dt: number)
+	local frame = self.frame
+	local views = self.barrelViews
+	for _, barrel in barrels do
+		if barrel.hp <= 0 then
+			continue
+		end
+		local view = views[barrel]
+		if not view then
+			view = table.remove(self.barrelPool) or newBarrel(self.folder)
+			views[barrel] = view
+			view.hp = barrel.hp
+			view.jolt = 0
+			setText(view.hpLabel, Format.short(math.ceil(barrel.hp)))
+			setText(view.rewardLabel, Sim.rewardText(barrel.reward))
+			setEnabled(view.hpGui, true)
+			setEnabled(view.rewardGui, true)
+		end
+		view.seen = frame
+		view.jolt = math.max(0, view.jolt - dt)
+		if view.hp ~= barrel.hp then
+			view.hp = barrel.hp
+			view.jolt = 0.08
+			setText(view.hpLabel, Format.short(math.max(1, math.ceil(barrel.hp))))
+		end
+		local root = CFrame.new(ROAD.powerLaneX, view.jolt * 4, -barrel.depth)
+		for i, part in view.parts do
+			push(self, part, root * view.offsets[i])
+		end
+	end
+	for barrel, view in views do
+		if view.seen ~= frame then
+			views[barrel] = nil
+			releaseBarrel(self, view)
+		end
+	end
+end
+
+local function releaseGate(self: any, view: GateView)
+	park(self, view.parts)
+	for _, gui in view.guis do
+		setEnabled(gui, false)
+	end
+	table.insert(self.gatePool, view)
+end
+
+local function drawGates(self: any, gates: { Sim.Gate })
+	local frame = self.frame
+	local views = self.gateViews
+	for _, gate in gates do
+		local view = views[gate]
+		if not view then
+			view = table.remove(self.gatePool) or newGate(self.folder)
+			views[gate] = view
+			for side, reward in { gate.left, gate.right } do
+				local color = Color3.fromRGB(30, 205, 190)
+				if side == 2 then
+					local soldiers = reward.kind == "add" or reward.kind == "multiply"
+					color = if soldiers then Color3.fromRGB(255, 190, 40) else Color3.fromRGB(165, 85, 245)
+				end
+				view.parts[side].Color = color
+				setText(view.labels[side], Sim.rewardText(reward))
+				setEnabled(view.guis[side], true)
+			end
+		end
+		view.seen = frame
+		local root = CFrame.new(0, 0, -gate.depth)
+		for i, part in view.parts do
+			push(self, part, root * view.offsets[i])
+		end
+	end
+	for gate, view in views do
+		if view.seen ~= frame then
+			views[gate] = nil
+			releaseGate(self, view)
+		end
+	end
+end
+
+local function showText(
+	self: any,
+	slot: number,
+	text: string,
+	position: Vector3,
+	width: number,
+	height: number,
+	life: number,
+	color: Color3
+)
+	local item: FloatText = self.texts[slot]
+	if item.gui.Size.X.Scale ~= width then
+		item.gui.Size = UDim2.fromScale(width, height)
+	end
+	if item.label.TextColor3 ~= color then
+		item.label.TextColor3 = color
+	end
+	setText(item.label, text)
+	item.position = position
+	item.age = 0
+	item.life = life
+	item.active = true
+	setEnabled(item.gui, true)
+end
+
+local function puff(self: any, position: Vector3, velocity: Vector3, size: number, color: Color3)
+	self.nextPuff = self.nextPuff % #self.puffs + 1
+	local item: Puff = self.puffs[self.nextPuff]
+	if item.part.Color ~= color then
+		item.part.Color = color
+	end
+	item.position = position
+	item.velocity = velocity
+	item.size = size
+	item.age = 0
+	item.life = 0.35
+	item.active = true
+end
+
+local function burst(self: any, position: Vector3, count: number, size: number, color: Color3)
+	for i = 1, count do
+		local angle = i / count * 2 * math.pi
+		local velocity = Vector3.new(math.cos(angle) * 14, 6 + (i % 3) * 5, math.sin(angle) * 14)
+		puff(self, position, velocity, size, color)
+	end
+end
+
+local function updateEffects(self: any, dt: number)
+	for _, item: FloatText in self.texts do
+		if not item.active then
+			continue
+		end
+		item.age += dt
+		if item.age >= item.life then
+			item.active = false
+			setEnabled(item.gui, false)
+			push(self, item.part, Figures.PARKED)
+			continue
+		end
+		local t = item.age / item.life
+		-- Fade in coarse steps so the properties change only a few times.
+		local fade = math.floor(math.max(0, t - 0.6) * 12.5) / 5
+		if fade ~= item.fade then
+			item.fade = fade
+			item.label.TextTransparency = fade
+			item.stroke.Transparency = fade
+		end
+		push(self, item.part, CFrame.new(item.position + Vector3.new(0, 3 * (1 - (1 - t) ^ 2), 0)))
+	end
+	for _, item: Puff in self.puffs do
+		if not item.active then
+			continue
+		end
+		item.age += dt
+		if item.age >= item.life then
+			item.active = false
+			push(self, item.part, Figures.PARKED)
+			continue
+		end
+		local t = item.age / item.life
+		item.position += item.velocity * dt
+		item.velocity *= math.exp(-5 * dt)
+		item.part.Size = Vector3.one * (item.size * (0.6 + t))
+		item.part.Transparency = t * 0.85
+		push(self, item.part, CFrame.new(item.position))
+	end
+	for _, flash: Flash in self.flashes do
+		if flash.left > 0 then
+			flash.left -= dt
+			if flash.left <= 0 then
+				push(self, flash.part, Figures.PARKED)
+			end
+		end
+	end
+end
+
+local function new()
+	local folder = Instance.new("Folder")
+	folder.Name = "Stage"
+
+	local atmosphere = Instance.new("Atmosphere")
+	atmosphere.Density = 0.34
+	atmosphere.Offset = 0.1
+	atmosphere.Haze = 1.8
+	atmosphere.Glare = 0
+	atmosphere.Parent = Lighting
+
+	local grade = Instance.new("ColorCorrectionEffect")
+	grade.Saturation = 0.18
+	grade.Contrast = 0.06
+	grade.Parent = Lighting
+
+	Lighting.ClockTime = 14
+	Lighting.GeographicLatitude = 20
+	Lighting.Brightness = 2.2
+	Lighting.Ambient = Color3.fromRGB(120, 120, 135)
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 165)
+	Lighting.GlobalShadows = true
+
+	local self = {
+		folder = folder,
+		atmosphere = atmosphere,
+		biome = 0,
+		themed = { ground = {}, road = {}, trim = {}, rock = {} } :: { [string]: { BasePart } },
+		scrollers = {} :: { Scroller },
+		scrolled = 0,
+
+		moveParts = {} :: { BasePart },
+		moveCFrames = {} :: { CFrame },
+		frame = 0,
+		clock = 0,
+		live = false, -- true while run objects may be on screen
+		focusX = 0,
+		shake = 0,
+
+		soldiers = {} :: { Figure },
+		slots = {} :: { Vector2 },
+		shownSoldiers = 0,
+		weapon = 0,
+
+		enemyPools = {} :: { [string]: { EnemyView } },
+		enemyViews = {} :: { [Sim.Enemy]: EnemyView },
+		bulletPool = {} :: { Part },
+		bulletColor = Color3.new(1, 1, 1),
+		bulletSize = Vector3.one,
+		shownBullets = 0,
+		barrelPool = {} :: { BarrelView },
+		barrelViews = {} :: { [Sim.Barrel]: BarrelView },
+		gatePool = {} :: { GateView },
+		gateViews = {} :: { [Sim.Gate]: GateView },
+
+		texts = {} :: { FloatText },
+		nextText = 0,
+		puffs = {} :: { Puff },
+		nextPuff = 0,
+		flashes = {} :: { Flash },
+		ring = nil :: Part?,
+		ringShown = false,
+		ringRadius = 0,
+	}
+
+	buildWorld(self)
+
+	for kind in Config.Enemies do
+		self.enemyPools[kind] = {}
+		for _ = 1, ENEMY_PREWARM[kind] or 1 do
+			local figure = Figures.enemy(folder, kind, Config.Enemies[kind].scale)
+			table.insert(self.enemyPools[kind], { figure = figure, kind = kind, seen = 0, hp = -1 })
+		end
+	end
+	for i = 1, Config.Squad.max do
+		self.soldiers[i] = Figures.soldier(folder)
+		self.slots[i] = Vector2.zero
+	end
+	for _ = 1, 10 do
+		local part = Figures.part(folder, Vector3.new(0.7, 0.7, 0.7), Color3.new(1, 1, 1), Enum.Material.Neon)
+		part.Shape = Enum.PartType.Ball
+		table.insert(self.flashes, { part = part, left = 0 })
+	end
+	setWeapon(self, 1)
+	for _ = 1, 260 do
+		newBullet(self)
+	end
+	for _ = 1, 4 do
+		table.insert(self.barrelPool, newBarrel(folder))
+	end
+	for _ = 1, 2 do
+		table.insert(self.gatePool, newGate(folder))
+	end
+	for _ = 1, COIN_TEXTS + 2 do
+		table.insert(self.texts, newText(folder))
+	end
+	for _ = 1, 16 do
+		local part = Figures.part(folder, Vector3.one, Color3.new(1, 1, 1))
+		part.Shape = Enum.PartType.Ball
+		table.insert(self.puffs, {
+			part = part,
+			position = Vector3.zero,
+			velocity = Vector3.zero,
+			size = 1,
+			age = 0,
+			life = 1,
+			active = false,
+		})
+	end
+	local ring = Figures.part(folder, Vector3.new(0.12, 4, 4), Color3.fromRGB(255, 220, 60), Enum.Material.Neon)
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Transparency = 0.55
+	self.ring = ring
+
+	folder.Parent = workspace
+	return setmetatable(self, Stage)
+end
+
+export type Stage = typeof(new())
+
+function Stage.new(): Stage
+	local self = new()
+	self:setLevel(1)
+	return self
+end
+
+function Stage.setLevel(self: Stage, levelNumber: number)
+	local index = (levelNumber - 1) // Config.LevelsPerBiome % #Config.Biomes + 1
+	if index == self.biome then
+		return
+	end
+	self.biome = index
+	local biome = Config.Biomes[index]
+	local ground, sky, trim = rgb(biome.ground), rgb(biome.sky), rgb(biome.trim)
+	local colors: { [string]: Color3 } = {
+		ground = ground,
+		road = rgb(biome.road),
+		trim = trim,
+		rock = ground:Lerp(Color3.fromRGB(80, 70, 100), 0.45),
+	}
+	for theme, parts in self.themed do
+		for _, part in parts do
+			part.Color = colors[theme]
+		end
+	end
+	self.atmosphere.Color = sky
+	self.atmosphere.Decay = sky
+	Lighting.ColorShift_Top = sky:Lerp(Color3.new(1, 1, 1), 0.7)
+end
+
+function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
+	self.live = true
+	self.frame += 1
+	self.clock += dt
+	setWeapon(self, sim.loadout.weapon)
+
+	if sim.state == "running" then
+		self.scrolled = (self.scrolled + ROAD.scrollSpeed * dt) % ROAD_LENGTH
+		for _, scroller in self.scrollers do
+			local depth = ROAD_NEAR + (scroller.depth - self.scrolled - ROAD_NEAR) % ROAD_LENGTH
+			push(self, scroller.part, scroller.offset + Vector3.new(0, 0, -depth))
+		end
+	end
+
+	drawSquad(self, sim.x, sim.soldiers, dt, sim.state == "running")
+	drawEnemies(self, sim)
+	drawBullets(self, sim.bullets)
+	drawBarrels(self, sim.barrels, dt)
+	drawGates(self, sim.gates)
+
+	local ring = self.ring :: Part
+	if sim.rapidLeft > 0 and sim.soldiers > 0 then
+		local radius = Sim.squadRadius(sim.soldiers) + 0.6
+		if radius ~= self.ringRadius then
+			self.ringRadius = radius
+			ring.Size = Vector3.new(0.12, radius * 2, radius * 2)
+		end
+		local pulse = math.sin(self.clock * 10) * 0.04
+		push(self, ring, CFrame.new(sim.x, 0.12 + pulse, 0) * CFrame.Angles(0, 0, math.rad(90)))
+		self.ringShown = true
+	elseif self.ringShown then
+		self.ringShown = false
+		push(self, ring, Figures.PARKED)
+	end
+end
+
+function Stage.idle(self: Stage, soldiers: number, weapon: number, dt: number)
+	if self.live then
+		self:clear()
+	end
+	self.clock += dt
+	setWeapon(self, weapon)
+	drawSquad(self, 0, soldiers, dt, false)
+end
+
+function Stage.event(self: Stage, event: Sim.Event)
+	self.live = true
+	local kind = event.kind
+	local position = Vector3.new(event.x, 1.8, -event.depth)
+	if kind == "shot" then
+		local shooters = math.min(event.amount, self.shownSoldiers)
+		if shooters < 1 then
+			return
+		end
+		local reach = Figures.muzzle(self.weapon)
+		for i = 1, math.min(5, shooters) do
+			local flash = self.flashes[i]
+			local slot = self.slots[math.random(self.shownSoldiers)]
+			flash.left = 0.05
+			push(self, flash.part, CFrame.new(event.x + slot.X + 0.38, BULLET_HEIGHT, -slot.Y - reach))
+		end
+	elseif kind == "kill" then
+		local enemy = Config.Enemies[event.text or "grunt"]
+		local scale = if enemy then enemy.scale else 1
+		local center = Vector3.new(event.x, 1.6 * scale, -event.depth)
+		local color = Color3.fromRGB(255, 120, 110)
+		if scale > 1.5 then
+			burst(self, center, if scale > 3 then 14 else 6, scale, color)
+		else
+			puff(self, center, Vector3.new(0, 5, 0), 1.7 * scale, color)
+		end
+		self.nextText = self.nextText % COIN_TEXTS + 1
+		local size = math.min(2.2, scale)
+		showText(
+			self,
+			self.nextText,
+			"+" .. Format.short(event.amount),
+			center + Vector3.new(0, 1.5 * scale, 0),
+			3.6 * size,
+			1.4 * size,
+			0.6,
+			Color3.fromRGB(255, 220, 60)
+		)
+	elseif kind == "break" then
+		burst(self, position, 10, 2.4, Color3.fromRGB(255, 180, 70))
+		self.shake = math.max(self.shake, 0.35)
+	elseif kind == "reward" then
+		local first = self.texts[COIN_TEXTS + 1]
+		local slot = if first.active and first.age < 0.6 then COIN_TEXTS + 2 else COIN_TEXTS + 1
+		local height = if slot == COIN_TEXTS + 1 then 5.5 else 8.5
+		local above = Vector3.new(event.x * 0.5, height, -2)
+		showText(self, slot, event.text or "", above, 15, 3, 1.3, Color3.fromRGB(120, 255, 140))
+	elseif kind == "hurt" then
+		self.shake = math.max(self.shake, 0.55)
+		puff(self, position, Vector3.new(0, 6, 0), 2.6, Color3.fromRGB(255, 40, 40))
+	elseif kind == "boss" then
+		self.shake = math.max(self.shake, 1.6)
+	end
+end
+
+function Stage.updateCamera(self: Stage, dt: number)
+	updateEffects(self, dt)
+	flush(self)
+
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if camera.CameraType ~= Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	if camera.FieldOfView ~= FOV then
+		camera.FieldOfView = FOV
+	end
+
+	-- Far enough back that the whole road fits across the screen at the squad's depth.
+	local viewport = camera.ViewportSize
+	local aspect = viewport.X / math.max(1, viewport.Y)
+	local tanHorizontal = math.tan(math.rad(FOV) / 2) * math.max(0.05, aspect)
+	local needed = (ROAD.halfWidth + 1.5) / tanHorizontal / math.cos(SQUAD_ANGLE)
+	local distance = math.clamp(needed, 22, 60)
+
+	local down = PITCH + SQUAD_ANGLE
+	local x = self.focusX * 0.15
+	local position = Vector3.new(x, 1.5 + distance * math.sin(down), distance * math.cos(down))
+	self.shake *= math.exp(-9 * dt)
+	if self.shake > 0.02 then
+		position += Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * self.shake
+	end
+	camera.CFrame = CFrame.new(position) * CFrame.Angles(-PITCH, 0, 0)
+end
+
+function Stage.clear(self: Stage)
+	for _, view in self.enemyViews do
+		releaseEnemy(self, view)
+	end
+	table.clear(self.enemyViews)
+	drawBullets(self, {})
+	for _, view in self.barrelViews do
+		releaseBarrel(self, view)
+	end
+	table.clear(self.barrelViews)
+	for _, view in self.gateViews do
+		releaseGate(self, view)
+	end
+	table.clear(self.gateViews)
+	for _, item in self.texts do
+		if item.active then
+			item.active = false
+			setEnabled(item.gui, false)
+			push(self, item.part, Figures.PARKED)
+		end
+	end
+	for _, item in self.puffs do
+		if item.active then
+			item.active = false
+			push(self, item.part, Figures.PARKED)
+		end
+	end
+	for _, flash in self.flashes do
+		if flash.left > 0 then
+			flash.left = 0
+			push(self, flash.part, Figures.PARKED)
+		end
+	end
+	if self.ringShown then
+		self.ringShown = false
+		push(self, self.ring :: Part, Figures.PARKED)
+	end
+	self.shake = 0
+	self.live = false
+	flush(self)
+end
+
+return Stage

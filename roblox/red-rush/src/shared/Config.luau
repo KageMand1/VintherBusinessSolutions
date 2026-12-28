@@ -1,0 +1,101 @@
+--!strict
+-- All balance numbers live here. Change these to make the game easier or harder.
+
+export type Weapon = {
+	name: string,
+	damage: number,
+	rate: number, -- shots per second per soldier
+	pellets: number, -- bullets per shot
+	spread: number, -- sideways speed of the outermost pellet, studs per second
+	pierce: number, -- how many extra enemies one bullet goes through
+	cost: number,
+	color: { number }, -- bullet colour, RGB 0-255
+}
+
+export type EnemyKind = {
+	hp: number, -- multiplied by the level's health
+	speed: number, -- studs per second towards the squad
+	radius: number,
+	scale: number, -- visual size
+	coins: number, -- multiplied by the level's coin value
+	bite: number, -- soldiers lost when it reaches the squad
+}
+
+local Config = {}
+
+Config.Road = {
+	halfWidth = 12,
+	laneSplit = -3.5, -- power-ups come left of this, the horde comes right of it
+	powerLaneX = -7.75,
+	spawnDepth = 125,
+	scrollSpeed = 13,
+}
+
+Config.Squad = {
+	max = 40,
+	moveSpeed = 48,
+	spacing = 1.15,
+	bulletSpeed = 130,
+	bulletsPerVolley = 10, -- larger squads fire stronger bullets instead of more
+}
+
+Config.Horde = {
+	homeDepth = 26, -- enemies start turning towards the squad at this distance
+	homeSpeed = 9,
+	contactDepth = 1.8,
+	maxAlive = 130,
+}
+
+Config.Weapons = {
+	{ name = "Pistol", damage = 10, rate = 4, pellets = 1, spread = 0, pierce = 0, cost = 0, color = { 255, 244, 170 } },
+	{ name = "SMG", damage = 9, rate = 7, pellets = 1, spread = 0, pierce = 0, cost = 55, color = { 255, 205, 90 } },
+	{ name = "Shotgun", damage = 12, rate = 3.5, pellets = 3, spread = 7, pierce = 0, cost = 900, color = { 255, 150, 60 } },
+	{ name = "Rifle", damage = 22, rate = 6, pellets = 1, spread = 0, pierce = 1, cost = 13000, color = { 140, 255, 150 } },
+	{ name = "Minigun", damage = 20, rate = 13, pellets = 1, spread = 0, pierce = 1, cost = 78000, color = { 110, 220, 255 } },
+	{ name = "Railgun", damage = 75, rate = 6, pellets = 1, spread = 0, pierce = 5, cost = 290000, color = { 215, 130, 255 } },
+} :: { Weapon }
+
+Config.Enemies = {
+	grunt = { hp = 1, speed = 15, radius = 1, scale = 1, coins = 1, bite = 1 },
+	runner = { hp = 0.6, speed = 25, radius = 0.9, scale = 0.85, coins = 1, bite = 1 },
+	brute = { hp = 13, speed = 12, radius = 2, scale = 1.9, coins = 8, bite = 4 },
+	boss = { hp = 110, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
+} :: { [string]: EnemyKind }
+
+Config.Level = {
+	baseSeconds = 45,
+	secondsPerLevel = 2,
+	maxSeconds = 75,
+	baseHealth = 14,
+	healthGrowth = 2, -- per level
+	healthRamp = 8, -- extra health at the end of a level compared with its start
+	baseCoins = 1.7,
+	coinGrowth = 1.5, -- per level
+	bossShare = 0.1, -- the last part of the progress bar is the boss
+}
+
+-- Gems are paid once per level the first time the player gets this far.
+Config.GemMilestones = { 0.25, 0.5, 0.75, 1 }
+
+Config.Upgrades = {
+	damage = { base = 33, growth = 1.58, max = 60, currency = "coins" },
+	rate = { base = 58, growth = 1.39, max = 25, currency = "coins" },
+	income = { base = 61, growth = 1.9, max = 30, currency = "coins" },
+	soldiers = { base = 5, growth = 1.8, max = 10, currency = "gems" },
+}
+
+Config.Chest = {
+	seconds = 10 * 60,
+	gems = 1,
+}
+
+-- The look changes every third level.
+Config.Biomes = {
+	{ name = "Harbor", ground = { 38, 125, 190 }, sky = { 150, 215, 255 }, road = { 116, 122, 134 }, trim = { 245, 178, 60 } },
+	{ name = "Desert", ground = { 222, 178, 112 }, sky = { 255, 222, 170 }, road = { 150, 120, 96 }, trim = { 70, 150, 160 } },
+	{ name = "Glacier", ground = { 222, 238, 250 }, sky = { 186, 216, 240 }, road = { 118, 138, 164 }, trim = { 90, 110, 220 } },
+	{ name = "Volcano", ground = { 214, 74, 30 }, sky = { 92, 52, 62 }, road = { 74, 66, 74 }, trim = { 255, 140, 40 } },
+}
+Config.LevelsPerBiome = 3
+
+return Config

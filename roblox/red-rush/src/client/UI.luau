@@ -1,0 +1,691 @@
+--!strict
+-- All screens of the game, built in code. Layout is in "design pixels" (a 390 wide phone) and one
+-- UIScale per layer makes it fit the real screen.
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Economy = require(Shared.Economy)
+local Rewards = require(Shared.Rewards)
+local Format = require(Shared.Format)
+
+export type Callbacks = {
+	play: () -> (),
+	buy: (track: string) -> (),
+	chest: () -> (),
+	continue: () -> (),
+}
+
+export type UI = {
+	setProfile: (self: UI, profile: Economy.Profile, clockOffset: number) -> (),
+	showHome: (self: UI) -> (),
+	showRun: (self: UI, levelNumber: number) -> (),
+	showResult: (self: UI, result: Rewards.Result) -> (),
+	updateRun: (
+		self: UI,
+		coins: number,
+		soldiers: number,
+		progress: number,
+		best: number,
+		rapidLeft: number,
+		bossActive: boolean
+	) -> (),
+	tick: (self: UI) -> (),
+	toast: (self: UI, text: string) -> (),
+	setBusy: (self: UI, busy: boolean) -> (),
+}
+
+type Card = {
+	level: TextLabel,
+	info: TextLabel,
+	price: TextLabel,
+	chip: Frame,
+	badge: Frame,
+}
+
+local DESIGN_WIDTH = 390
+local DESIGN_HEIGHT = 500 -- the least height every screen fits in
+local COLUMN_WIDTH = 480 -- menus never get wider than this
+local TOPBAR_HEIGHT = 58
+
+local WHITE = Color3.new(1, 1, 1)
+local INK = Color3.fromRGB(30, 34, 66)
+local GREEN = Color3.fromRGB(64, 214, 76)
+local GREY = Color3.fromRGB(148, 154, 172)
+local GOLD = Color3.fromRGB(255, 196, 44)
+local BLUE = Color3.fromRGB(52, 142, 255)
+local PURPLE = Color3.fromRGB(168, 96, 255)
+local RED = Color3.fromRGB(245, 62, 70)
+
+local CURRENCY_ICONS: { [string]: string } = { coins = "💰", gems = "💎" }
+local TRACKS: { [string]: { icon: string, title: string } } = {
+	weapon = { icon = "🔫", title = "GUN" },
+	damage = { icon = "💥", title = "DAMAGE" },
+	rate = { icon = "⚡", title = "FIRE RATE" },
+	income = { icon = "💰", title = "INCOME" },
+	soldiers = { icon = "👥", title = "SOLDIERS" },
+}
+
+local function make(className: string, props: { [string]: any }, children: { Instance }?): any
+	local instance = Instance.new(className :: any) :: any
+	for key, value in props do
+		instance[key] = value
+	end
+	if children then
+		for _, child in children do
+			child.Parent = instance
+		end
+	end
+	return instance
+end
+
+local function corner(radius: number): UICorner
+	return make("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+local function outline(thickness: number): UIStroke
+	return make("UIStroke", { Color = INK, Thickness = thickness, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+end
+
+local function box(props: { [string]: any }, children: { Instance }?): Frame
+	local frame: Frame = make("Frame", { BorderSizePixel = 0, BackgroundTransparency = 1 }, children)
+	for key, value in props do
+		(frame :: any)[key] = value
+	end
+	return frame
+end
+
+-- White outlined text that shrinks to fit its box.
+local function label(props: { [string]: any }): TextLabel
+	local text: TextLabel = make("TextLabel", {
+		BackgroundTransparency = 1,
+		Font = Enum.Font.FredokaOne,
+		TextColor3 = WHITE,
+		TextScaled = true,
+		Size = UDim2.fromScale(1, 1),
+	}, { make("UIStroke", { Color = INK, Thickness = 2 }) })
+	for key, value in props do
+		(text :: any)[key] = value
+	end
+	return text
+end
+
+-- A rounded button that shrinks while pressed. Content goes inside as children.
+local function button(props: { [string]: any }, radius: number, children: { Instance }): TextButton
+	local press: UIScale = make("UIScale", {})
+	local result: TextButton = make("TextButton", {
+		Text = "",
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+	}, { corner(radius), outline(3), press })
+	for key, value in props do
+		(result :: any)[key] = value
+	end
+	for _, child in children do
+		child.Parent = result
+	end
+	local info = TweenInfo.new(0.08)
+	local function squash(input: InputObject, scale: number)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			TweenService:Create(press, info, { Scale = scale }):Play()
+		end
+	end
+	result.InputBegan:Connect(function(input)
+		squash(input, 0.93)
+	end)
+	result.InputEnded:Connect(function(input)
+		squash(input, 1)
+	end)
+	return result
+end
+
+-- A dark pill with an icon and a number. Returns the pill and the number label.
+local function pill(props: { [string]: any }, icon: string): (Frame, TextLabel)
+	local value = label({ Position = UDim2.fromOffset(38, 4), Size = UDim2.new(1, -46, 1, -8) })
+	local frame = box({ BackgroundColor3 = INK, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(120, 36) }, {
+		corner(18),
+		label({ Text = icon, Position = UDim2.fromOffset(8, 5), Size = UDim2.fromOffset(26, 26) }),
+		value,
+	})
+	for key, property in props do
+		(frame :: any)[key] = property
+	end
+	return frame, value
+end
+
+local UI = {}
+
+function UI.new(callbacks: Callbacks): UI
+	local busy = false
+	local profile: Economy.Profile? = nil
+	local clockOffset = 0
+
+	local gui: ScreenGui = make("ScreenGui", {
+		Name = "RedRushUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ClipToDeviceSafeArea = false, -- lets the result dimming reach the screen edges
+	})
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+
+	-- Layers sit below the Roblox topbar.
+	local layers: { { frame: Frame, scale: UIScale, maxWidth: number } } = {}
+	local function layer(maxWidth: number, zIndex: number): Frame
+		local scale: UIScale = make("UIScale", {})
+		local frame = box({ AnchorPoint = Vector2.new(0.5, 0), ZIndex = zIndex }, { scale })
+		frame.Parent = gui
+		table.insert(layers, { frame = frame, scale = scale, maxWidth = maxWidth })
+		return frame
+	end
+
+	local dim = box({
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.4,
+		Position = UDim2.fromScale(-0.5, -0.5),
+		Size = UDim2.fromScale(2, 2),
+		Visible = false,
+	})
+	dim.Parent = gui
+	local home = layer(COLUMN_WIDTH, 2)
+	local hud = layer(math.huge, 2) -- the run HUD hugs the screen edges to leave the road free
+	local resultLayer = layer(COLUMN_WIDTH, 3)
+	local toastLayer = layer(COLUMN_WIDTH, 4)
+
+	local function resize()
+		local size = gui.AbsoluteSize
+		local top = math.max(GuiService.TopbarInset.Height, TOPBAR_HEIGHT)
+		local height = size.Y - top - 8
+		if size.X <= 0 or height <= 0 then
+			return
+		end
+		local factor = math.clamp(math.min(size.X / DESIGN_WIDTH, height / DESIGN_HEIGHT), 0.6, 1.8)
+		for _, entry in layers do
+			entry.scale.Scale = factor
+			entry.frame.Position = UDim2.new(0.5, 0, 0, top)
+			entry.frame.Size = UDim2.fromOffset(math.min(size.X / factor - 16, entry.maxWidth), height / factor)
+		end
+	end
+
+	local function guard(action: () -> ())
+		return function()
+			if not busy then
+				action()
+			end
+		end
+	end
+
+	---------------------------------------------------------------------------
+	-- Toast
+
+	local toastText = label({ Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 1, -14) })
+	local toastBox: CanvasGroup = make("CanvasGroup", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 160),
+		Size = UDim2.fromOffset(300, 46),
+		BackgroundColor3 = INK,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Visible = false,
+	}, { corner(16), toastText })
+	toastBox.Parent = toastLayer
+	local toastFade: Tween = TweenService:Create(
+		toastBox,
+		TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.4),
+		{ GroupTransparency = 1 }
+	)
+	toastFade.Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed then
+			toastBox.Visible = false
+		end
+	end)
+
+	local function toast(text: string)
+		toastFade:Cancel()
+		toastText.Text = text
+		toastBox.GroupTransparency = 0
+		toastBox.Visible = true
+		toastFade:Play()
+	end
+
+	---------------------------------------------------------------------------
+	-- Home
+
+	local coinsPill, coinsText = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -128, 0, 0) }, "💰")
+	local gemsPill, gemsText = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, "💎")
+	coinsPill.Parent = home
+	gemsPill.Parent = home
+
+	label({
+		Text = "RED RUSH",
+		TextColor3 = RED,
+		Position = UDim2.fromOffset(0, 40),
+		Size = UDim2.new(1, 0, 0, 58),
+		Parent = home,
+	})
+	local levelText = label({ Position = UDim2.fromOffset(0, 100), Size = UDim2.new(1, 0, 0, 28), Parent = home })
+	local bestFill = box({ BackgroundColor3 = GOLD, BackgroundTransparency = 0 }, { corner(9) })
+	local bestText = label({ Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+	box({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 132),
+		Size = UDim2.fromOffset(220, 18),
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.2,
+		Parent = home,
+	}, { corner(9), outline(2), bestFill, bestText })
+
+	local chestText = label({ Position = UDim2.new(0, 4, 1, -28), Size = UDim2.new(1, -8, 0, 24) })
+	local chestButton = button({ BackgroundColor3 = PURPLE, Size = UDim2.fromOffset(84, 80) }, 18, {
+		label({ Text = "🎁", Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 42) }),
+		chestText,
+	})
+	chestButton.Position = UDim2.fromOffset(2, 168)
+	chestButton.Parent = home
+
+	local function chestWait(): number
+		return if profile then profile.chestAt - (os.time() + clockOffset) else math.huge
+	end
+
+	local function updateChest()
+		if not profile then
+			return
+		end
+		local wait = chestWait()
+		chestText.Text = if wait <= 0 then "READY!" else Format.clock(wait)
+		chestButton.BackgroundColor3 = if wait <= 0 then PURPLE else GREY
+	end
+
+	chestButton.Activated:Connect(guard(function()
+		if not profile then
+			return
+		end
+		local wait = chestWait()
+		if wait <= 0 then
+			callbacks.chest()
+		else
+			toast("Chest opens in " .. Format.clock(wait))
+		end
+	end))
+
+	local playButton = button({ BackgroundColor3 = GREEN }, 24, {
+		label({ Text = "PLAY", Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.76) }),
+	})
+	local pulse: UIScale = make("UIScale", {})
+	local playHolder = box({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -148),
+		Size = UDim2.fromOffset(240, 84),
+		Parent = home,
+	}, { pulse })
+	playButton.Parent = playHolder
+	playButton.Activated:Connect(guard(callbacks.play))
+	TweenService:Create(
+		pulse,
+		TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Scale = 1.06 }
+	):Play()
+
+	local cardRow = box({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -2),
+		Size = UDim2.new(1, 0, 0, 132),
+		Parent = home,
+	}, {
+		make("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 5),
+		}),
+	})
+
+	local cards: { [string]: Card } = {}
+	for order, track in Economy.Tracks do
+		local style = TRACKS[track]
+		local function line(y: number, height: number, text: string): TextLabel
+			return label({
+				Text = text,
+				Position = UDim2.fromOffset(3, y),
+				Size = UDim2.new(1, -6, 0, height),
+			})
+		end
+		local level = line(52, 16, "")
+		local info = line(69, 27, "")
+		local price = label({ Position = UDim2.fromOffset(2, 3), Size = UDim2.new(1, -4, 1, -6) })
+		local chip = box({
+			BackgroundColor3 = GREY,
+			BackgroundTransparency = 0,
+			Position = UDim2.new(0, 4, 1, -32),
+			Size = UDim2.new(1, -8, 0, 28),
+		}, { corner(9), price })
+		local badge = box({
+			BackgroundColor3 = RED,
+			BackgroundTransparency = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -5, 0, 4),
+			Size = UDim2.fromOffset(20, 20),
+			ZIndex = 2,
+			Visible = false,
+		}, { corner(10), outline(2), label({ Text = "!" }) })
+		local card = button({
+			BackgroundColor3 = BLUE,
+			LayoutOrder = order,
+			Size = UDim2.new(1 / #Economy.Tracks, -4, 1, 0),
+		}, 12, { line(4, 30, style.icon), line(35, 16, style.title), level, info, chip, badge })
+		card.Parent = cardRow
+		card.Activated:Connect(guard(function()
+			if not profile then
+				return
+			end
+			local cost, currency = Economy.price(profile, track)
+			if Economy.canBuy(profile, track) then
+				callbacks.buy(track)
+			elseif cost and currency then
+				toast("Not enough " .. currency)
+			end
+		end))
+		cards[track] = { level = level, info = info, price = price, chip = chip, badge = badge }
+	end
+
+	---------------------------------------------------------------------------
+	-- Run HUD
+
+	hud.Visible = false
+	local runCoinsPill, runCoins = pill({}, "💰")
+	local runSoldiersPill, runSoldiers = pill({ Position = UDim2.fromOffset(0, 42) }, "👥")
+	runCoinsPill.Parent = hud
+	runSoldiersPill.Parent = hud
+	local runLevel = label({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromOffset(120, 28),
+		Parent = hud,
+	})
+
+	local progressFill = box({
+		BackgroundColor3 = GREEN,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromScale(1, 0),
+	}, { corner(8) })
+	local bestLine = box({
+		BackgroundColor3 = GOLD,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(28, 4),
+		ZIndex = 2,
+		Visible = false,
+	}, {
+		label({
+			Text = "BEST",
+			TextColor3 = GOLD,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(0, -3, 0.5, 0),
+			Size = UDim2.fromOffset(40, 15),
+		}),
+	})
+	local progressBar = box({
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.2,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 40),
+		Size = UDim2.new(0, 16, 0.5, 0),
+		Parent = hud,
+	}, { corner(8), outline(2), progressFill, bestLine })
+	bestLine.Position = UDim2.fromScale(1, 1)
+	local gemMarks: { TextLabel } = {}
+	for i, milestone in Config.GemMilestones do
+		gemMarks[i] = label({
+			Text = "💎",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 1 - milestone),
+			Size = UDim2.fromOffset(22, 22),
+			ZIndex = 3,
+			Parent = progressBar,
+		})
+	end
+
+	local function banner(y: number, width: number, height: number, text: string, color: Color3): TextLabel
+		return label({
+			Text = text,
+			TextColor3 = color,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, y),
+			Size = UDim2.fromOffset(width, height),
+			Visible = false,
+			Parent = hud,
+		})
+	end
+	local rapidText = banner(100, 220, 30, "", GOLD)
+	local bossBanner = banner(150, 260, 64, "BOSS!", RED)
+	local hintDrag = banner(200, 300, 34, "Drag left and right", WHITE)
+	local hintCrates = banner(236, 300, 28, "Shoot the crates for help!", GOLD)
+
+	-- The values on screen, so updateRun only writes what changed.
+	local shownCoins, shownSoldiers, shownProgress, shownBest, shownRapid = -1, -1, -1, -1, -1
+	local shownBoss = false
+	local runNumber = 0
+
+	---------------------------------------------------------------------------
+	-- Result
+
+	resultLayer.Visible = false
+	local function row(y: number, height: number, color: Color3): TextLabel
+		return label({ TextColor3 = color, Position = UDim2.fromOffset(16, y), Size = UDim2.new(1, -32, 0, height) })
+	end
+	local resultTitle = row(16, 46, WHITE)
+	local resultProgress = row(70, 30, WHITE)
+	local resultBest = row(102, 26, GOLD)
+	local resultCoins = row(138, 52, GOLD)
+	local resultBonus = row(194, 28, GREEN)
+	local resultGems = row(228, 32, WHITE)
+	local continueText = label({ Position = UDim2.fromScale(0.08, 0.14), Size = UDim2.fromScale(0.84, 0.72) })
+	local continueButton = button({ BackgroundColor3 = GREEN }, 20, { continueText })
+	continueButton.Position = UDim2.new(0, 24, 1, -96)
+	continueButton.Size = UDim2.new(1, -48, 0, 76)
+	continueButton.Activated:Connect(guard(callbacks.continue))
+	local resultPop: UIScale = make("UIScale", {})
+	box({
+		BackgroundColor3 = BLUE,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(320, 370),
+		Parent = resultLayer,
+	}, {
+		corner(24),
+		outline(5),
+		resultPop,
+		resultTitle,
+		resultProgress,
+		resultBest,
+		resultCoins,
+		resultBonus,
+		resultGems,
+		continueButton,
+	})
+
+	local counter: NumberValue = make("NumberValue", {})
+	counter.Changed:Connect(function(value)
+		resultCoins.Text = "💰 " .. Format.short(value)
+	end)
+	local countTween: Tween? = nil
+
+	local function show(screen: Frame)
+		home.Visible = screen == home
+		hud.Visible = screen == hud
+		resultLayer.Visible = screen == resultLayer
+		dim.Visible = screen == resultLayer
+	end
+
+	---------------------------------------------------------------------------
+	-- Public methods
+
+	local ui = {}
+
+	function ui.setProfile(_self: UI, newProfile: Economy.Profile, offset: number)
+		profile = newProfile
+		clockOffset = offset
+		coinsText.Text = Format.short(newProfile.coins)
+		gemsText.Text = Format.short(newProfile.gems)
+		levelText.Text = "LEVEL " .. newProfile.level
+		bestFill.Size = UDim2.fromScale(newProfile.best, 1)
+		bestFill.Visible = newProfile.best > 0
+		bestText.Text = "BEST " .. math.floor(newProfile.best * 100) .. "%"
+
+		for track, card in cards do
+			local owned = (newProfile :: any)[track] :: number
+			local cost, currency = Economy.price(newProfile, track)
+			local affordable = Economy.canBuy(newProfile, track)
+			if track == "weapon" then
+				local nextWeapon = Config.Weapons[owned + 1]
+				card.level.Text = Config.Weapons[owned].name
+				card.info.Text = if nextWeapon then "Next:\n" .. nextWeapon.name else "Best gun!"
+			else
+				card.level.Text = "Lv " .. owned
+				card.info.Text = ""
+			end
+			if cost and currency then
+				card.price.Text = CURRENCY_ICONS[currency] .. " " .. Format.short(cost)
+				card.chip.BackgroundColor3 = if affordable then GREEN else GREY
+			else
+				card.price.Text = "MAX"
+				card.chip.BackgroundColor3 = GOLD
+			end
+			card.badge.Visible = affordable
+		end
+		updateChest()
+	end
+
+	function ui.showHome(_self: UI)
+		runNumber += 1
+		show(home)
+		updateChest()
+	end
+
+	function ui.showRun(_self: UI, levelNumber: number)
+		runNumber += 1
+		local thisRun = runNumber
+		shownCoins, shownSoldiers, shownProgress, shownBest, shownRapid = -1, -1, -1, -1, -1
+		shownBoss = false
+		runLevel.Text = "LEVEL " .. levelNumber
+		rapidText.Visible = false
+		bossBanner.Visible = false
+		hintDrag.Visible = true
+		hintCrates.Visible = true
+		show(hud)
+		task.delay(3, function()
+			if thisRun == runNumber then
+				hintDrag.Visible = false
+				hintCrates.Visible = false
+			end
+		end)
+	end
+
+	function ui.updateRun(
+		_self: UI,
+		coins: number,
+		soldiers: number,
+		progress: number,
+		best: number,
+		rapidLeft: number,
+		bossActive: boolean
+	)
+		local wholeCoins = math.floor(coins)
+		if wholeCoins ~= shownCoins then
+			shownCoins = wholeCoins
+			runCoins.Text = Format.short(wholeCoins)
+		end
+		if soldiers ~= shownSoldiers then
+			shownSoldiers = soldiers
+			runSoldiers.Text = tostring(soldiers)
+		end
+		local step = math.floor(math.clamp(progress, 0, 1) * 500)
+		if step ~= shownProgress then
+			shownProgress = step
+			progressFill.Size = UDim2.fromScale(1, step / 500)
+		end
+		if best ~= shownBest then
+			shownBest = best
+			bestLine.Visible = best > 0
+			bestLine.Position = UDim2.fromScale(1, 1 - best)
+			-- Gems already collected on this level are faded.
+			for i, mark in gemMarks do
+				mark.TextTransparency = if best >= Config.GemMilestones[i] then 0.7 else 0
+			end
+		end
+		local seconds = math.ceil(rapidLeft)
+		if seconds ~= shownRapid then
+			shownRapid = seconds
+			rapidText.Visible = seconds > 0
+			rapidText.Text = "RAPID FIRE " .. seconds
+		end
+		if bossActive ~= shownBoss then
+			shownBoss = bossActive
+			bossBanner.Visible = bossActive
+			if bossActive then
+				local thisRun = runNumber
+				task.delay(2, function()
+					if thisRun == runNumber then
+						bossBanner.Visible = false
+					end
+				end)
+			end
+		end
+	end
+
+	function ui.showResult(_self: UI, result: Rewards.Result)
+		runNumber += 1
+		resultTitle.Text = if result.won then "LEVEL " .. result.level .. " CLEARED!" else "OVERRUN!"
+		resultTitle.TextColor3 = if result.won then GREEN else RED
+		resultProgress.Text = math.floor(result.progress * 100) .. "% of the way"
+		resultBest.Text = if result.newBest and not result.won then "NEW BEST!" else ""
+		resultBonus.Text = if result.bonus > 0 then "+" .. Format.short(result.bonus) .. " win bonus" else ""
+		resultGems.Text = if result.gems > 0 then "+" .. result.gems .. " 💎" else ""
+		continueText.Text = if result.won then "NEXT LEVEL" else "UPGRADE"
+
+		if countTween then
+			countTween:Cancel()
+		end
+		counter.Value = 0
+		resultCoins.Text = "💰 0"
+		local tween = TweenService:Create(counter, TweenInfo.new(0.9), { Value = result.coins })
+		countTween = tween
+		tween:Play()
+
+		resultPop.Scale = 0.7
+		TweenService:Create(resultPop, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		show(resultLayer)
+	end
+
+	function ui.tick(_self: UI)
+		updateChest()
+	end
+
+	function ui.toast(_self: UI, text: string)
+		toast(text)
+	end
+
+	function ui.setBusy(_self: UI, value: boolean)
+		busy = value
+	end
+
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(resize)
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	resize()
+
+	return ui :: any
+end
+
+return UI

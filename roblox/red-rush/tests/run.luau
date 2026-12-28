@@ -1,0 +1,210 @@
+-- Checks for the shared game rules. Run: lune run tests/run
+local process = require("@lune/process")
+
+local Config = require("../src/shared/Config")
+local Economy = require("../src/shared/Economy")
+local LevelGen = require("../src/shared/LevelGen")
+local Rewards = require("../src/shared/Rewards")
+local Sim = require("../src/shared/Sim")
+
+local passed, failed = 0, 0
+
+local function check(name: string, condition: boolean)
+	if condition then
+		passed += 1
+	else
+		failed += 1
+		print("FAIL: " .. name)
+	end
+end
+
+local function section(name: string, body: () -> ())
+	local ok, problem = pcall(body)
+	if not ok then
+		check(name .. " raised: " .. tostring(problem), false)
+	end
+end
+
+local function finite(value: number): boolean
+	return value == value and math.abs(value) < math.huge
+end
+
+section("Economy", function()
+	local profile = Economy.newProfile()
+	local cost, currency = Economy.price(profile, "damage")
+	check("first damage price", cost == Config.Upgrades.damage.base and currency == "coins")
+	local gunCost = Economy.price(profile, "weapon")
+	check("first gun price", gunCost == Config.Weapons[2].cost)
+	check("soldiers cost gems", select(2, Economy.price(profile, "soldiers")) == "gems")
+
+	check("refuses when poor", not Economy.buy(profile, "damage") and profile.damage == 1)
+	check("refuses unknown track", not Economy.buy(profile, "level") and not Economy.buy(profile, "coins"))
+
+	profile.coins = cost :: number
+	check("buys when affordable", Economy.buy(profile, "damage"))
+	check("buy pays and upgrades", profile.coins == 0 and profile.damage == 2)
+	check("price rises", (Economy.price(profile, "damage")) :: number > cost :: number)
+
+	profile.coins, profile.gems = 1e18, 1e18
+	for _, track in Economy.Tracks do
+		local count = 0
+		while Economy.buy(profile, track) do
+			count += 1
+			assert(count < 1000, "no maximum for " .. track)
+		end
+		local max = if track == "weapon" then #Config.Weapons else Config.Upgrades[track].max
+		check(track .. " stops at max", (profile :: any)[track] == max)
+		check(track .. " has no price at max", Economy.price(profile, track) == nil)
+	end
+	local loadout = Economy.loadout(profile)
+	check("loadout grows", loadout.damage > 1 and loadout.rate > 1 and loadout.income > 1)
+	check("gems between", Economy.gemsBetween(0, 1) == #Config.GemMilestones and Economy.gemsBetween(0.3, 0.3) == 0)
+end)
+
+local function snapshot(level): string
+	local parts = {}
+	for _, s in level.spawns do
+		table.insert(parts, `{s.t},{s.kind},{s.x},{s.depth},{s.hp},{s.coins}`)
+	end
+	for _, b in level.barrels do
+		table.insert(parts, `{b.t},{b.hp},{b.reward.kind},{b.reward.amount}`)
+	end
+	for _, g in level.gates do
+		table.insert(parts, `{g.t},{g.left.kind},{g.right.kind}`)
+	end
+	return table.concat(parts, ";")
+end
+
+section("LevelGen", function()
+	-- A second copy of the module has an empty cache, so this really regenerates.
+	local luau = require("@lune/luau")
+	local fs = require("@lune/fs")
+	local source = fs.readFile("src/shared/LevelGen.luau")
+	local fresh = luau.load(source, {
+		environment = {
+			require = function(path: string)
+				return if path == "./Config" then Config else Economy
+			end,
+		},
+		injectGlobals = true,
+	})()
+	for number = 1, 12 do
+		local level = LevelGen.get(number)
+		check(`level {number} deterministic`, snapshot(level) == snapshot(fresh.get(number)))
+		local sorted, bosses, inside = true, 0, true
+		for i, entry in level.spawns do
+			if i > 1 and entry.t < level.spawns[i - 1].t then
+				sorted = false
+			end
+			if entry.kind == "boss" then
+				bosses += 1
+			end
+			if math.abs(entry.x) > Config.Road.halfWidth then
+				inside = false
+			end
+		end
+		check(`level {number} sorted`, sorted)
+		check(`level {number} one boss, last`, bosses == 1 and level.spawns[#level.spawns].kind == "boss")
+		check(`level {number} spawns on the road`, inside)
+		check(`level {number} max coins grows`, LevelGen.maxCoins(number, 0) == 0 and LevelGen.maxCoins(number, 20) < LevelGen.maxCoins(number, 1000))
+	end
+end)
+
+section("Rewards", function()
+	local function finish(report: any, elapsed: number, profile: Economy.Profile?)
+		local used = profile or Economy.newProfile()
+		return Rewards.finish(used, report, elapsed, 1), used
+	end
+	local seconds = LevelGen.get(1).seconds
+
+	local early = finish({ coins = 1e9, progress = 1, won = false }, 5)
+	check("coins limited by time", early.coins <= LevelGen.maxCoins(1, 6))
+	check("progress limited by time", early.progress <= 6 / seconds * (1 - Config.Level.bossShare) + 1e-9)
+
+	local nan = 0 / 0
+	for index, report in {
+		{ coins = nan, progress = nan, won = false },
+		{ coins = -50, progress = -1, won = false },
+		{ coins = "100", progress = {}, won = "yes" },
+		{},
+		"cheat",
+		5,
+		true,
+	} :: { any } do
+		local result, profile = finish(report, 100)
+		check(`bad report {index} gives nothing`, result.coins == 0 and result.progress == 0 and result.gems == 0 and not result.won)
+		check(`bad report {index} keeps profile clean`, profile.coins == 0 and profile.gems == 0 and profile.best == 0)
+	end
+	local result = finish(nil, 100)
+	check("nil report", result.coins == 0 and result.progress == 0)
+
+	local huge = finish({ coins = math.huge, progress = math.huge, won = false }, 20)
+	check("huge coins capped", finite(huge.coins) and huge.coins <= LevelGen.maxCoins(1, 21))
+	check("huge progress capped", huge.progress < 1)
+
+	local tooEarly, tooEarlyProfile = finish({ coins = 0, progress = 1, won = true }, seconds - 5)
+	check("win too early refused", not tooEarly.won and tooEarly.progress < 1 and tooEarlyProfile.level == 1)
+
+	local profile = Economy.newProfile()
+	local first = finish({ coins = 0, progress = 0.6, won = false }, 100, profile)
+	check("milestones paid", first.gems == 2 and profile.gems == 2 and profile.best == 0.6)
+	local again = finish({ coins = 0, progress = 0.6, won = false }, 100, profile)
+	check("milestones paid only once", again.gems == 0 and profile.gems == 2 and not again.newBest)
+	local worse = finish({ coins = 0, progress = 0.2, won = false }, 100, profile)
+	check("best is kept", worse.gems == 0 and profile.best == 0.6)
+
+	local win = finish({ coins = 100, progress = 1, won = true }, seconds + 5, profile)
+	check("win accepted", win.won and win.gems == 2 and win.bonus == math.floor(win.coins * 0.5))
+	check("level up resets best", profile.level == 2 and profile.best == 0 and profile.runs == 4)
+	check("coins added", profile.coins == win.coins + win.bonus)
+end)
+
+-- A very simple player: it follows the nearest enemy.
+local function play(levelNumber: number, loadout: Economy.Loadout)
+	local sim = Sim.new(levelNumber, loadout)
+	local ok, shots, target = true, 0, 4
+	local trace = 0
+	while sim.state == "running" and sim.time < 600 do
+		local nearest = nil
+		for _, enemy in sim.enemies do
+			if not nearest or enemy.depth < nearest.depth then
+				nearest = enemy
+			end
+		end
+		target = if nearest then nearest.x else target
+		Sim.step(sim, Sim.STEP, target)
+		shots += #sim.events
+		table.clear(sim.events)
+		if
+			sim.soldiers > Config.Squad.max
+			or sim.soldiers < 0
+			or not (finite(sim.x) and finite(sim.coins) and finite(sim.power) and finite(Sim.progress(sim)))
+			or (sim.boss and not finite(sim.boss.hp))
+		then
+			ok = false
+		end
+		trace += sim.x + #sim.enemies + #sim.bullets
+	end
+	return sim, ok, `{sim.state},{sim.time},{sim.coins},{sim.soldiers},{shots},{trace}`
+end
+
+section("Sim", function()
+	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons }
+	local weak = Economy.loadout(Economy.newProfile())
+	for _, case in { { 1, weak }, { 5, weak }, { 1, strong }, { 12, strong } } do
+		local number, loadout = case[1] :: number, case[2] :: Economy.Loadout
+		local sim, ok = play(number, loadout)
+		local name = `level {number} with weapon {loadout.weapon}`
+		check(name .. " finishes", sim.state ~= "running")
+		check(name .. " keeps numbers sane", ok)
+		check(name .. " coins within limit", sim.coins <= LevelGen.maxCoins(number, sim.time) + 1e-6)
+		check(name .. " progress in range", Sim.progress(sim) >= 0 and Sim.progress(sim) <= 1)
+	end
+	check("strong squad wins", play(1, strong).state == "won")
+	local _, _, first = play(2, weak)
+	local _, _, second = play(2, weak)
+	check("bot run deterministic", first == second)
+end)
+
+print(`{passed} passed, {failed} failed`)
+process.exit(if failed == 0 then 0 else 1)
