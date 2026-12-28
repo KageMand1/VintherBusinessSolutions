@@ -301,7 +301,7 @@ local function moveShots(sim: Sim, shots: { any }, speed: number, dt: number)
 	end
 	local columns: { [number]: { Enemy } } = {}
 	for _, enemy in sim.enemies do
-		local radius = Config.Enemies[enemy.kind].radius + 0.4
+		local radius = Config.Enemies[enemy.kind].hit
 		for column = math.floor((enemy.x - radius) / COLUMN), math.floor((enemy.x + radius) / COLUMN) do
 			local list = columns[column]
 			if list then
@@ -339,7 +339,7 @@ local function moveShots(sim: Sim, shots: { any }, speed: number, dt: number)
 			local nearest: Enemy? = nil
 			for _, enemy in list do
 				if not enemy.dead and enemy ~= bullet.last and (not nearest or enemy.depth < nearest.depth) then
-					local radius = Config.Enemies[enemy.kind].radius + 0.4
+					local radius = Config.Enemies[enemy.kind].hit
 					if
 						math.abs(enemy.x - bullet.x) <= radius
 						and enemy.depth + radius >= from

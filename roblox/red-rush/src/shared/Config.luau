@@ -15,7 +15,8 @@ export type Weapon = {
 export type EnemyKind = {
 	hp: number, -- multiplied by the level's health
 	speed: number, -- studs per second towards the squad
-	radius: number,
+	radius: number, -- how close it has to be to bite
+	hit: number, -- bullets this close to its centre hit; a bit generous on purpose
 	scale: number, -- visual size
 	coins: number, -- multiplied by the level's coin value
 	bite: number, -- soldiers lost when it reaches the squad
@@ -96,10 +97,10 @@ Config.Weapons = {
 } :: { Weapon }
 
 Config.Enemies = {
-	grunt = { hp = 0.6, speed = 15, radius = 1.2, scale = 1.5, coins = 0.65, bite = 1 },
-	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 1.4, coins = 0.65, bite = 1 },
-	brute = { hp = 13, speed = 12, radius = 2.4, scale = 2.4, coins = 8, bite = 4 },
-	boss = { hp = 150, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
+	grunt = { hp = 0.6, speed = 15, radius = 1.2, hit = 2.3, scale = 1.5, coins = 0.65, bite = 1 },
+	runner = { hp = 0.36, speed = 25, radius = 0.9, hit = 2, scale = 1.4, coins = 0.65, bite = 1 },
+	brute = { hp = 13, speed = 12, radius = 2.4, hit = 3.8, scale = 2.4, coins = 8, bite = 4 },
+	boss = { hp = 150, speed = 8, radius = 4, hit = 5.5, scale = 4, coins = 60, bite = 1 },
 } :: { [string]: EnemyKind }
 
 -- Bosses take turns, one per level. trick decides what a boss does (see moveBoss in Sim).
@@ -131,6 +132,9 @@ Config.Level = {
 	maxSeconds = 75,
 	baseHealth = 16,
 	healthGrowth = 1.93, -- per level
+	-- Shapes the curve level by level: a gentle start, then a push in the middle. Later levels use 1.
+	shapeHealth = { 0.45, 0.6, 0.8, 1, 1.7, 1.9, 1.9, 1.3 },
+	easeCrowd = { 0.65, 0.8, 0.9 },
 	healthRamp = 13, -- extra health at the end of a level compared with its start
 	baseCoins = 1.7,
 	coinGrowth = 1.5, -- per level
@@ -183,10 +187,26 @@ Config.Base = {
 
 -- The look changes every third level.
 Config.Biomes = {
-	{ name = "Harbor", ground = { 38, 125, 190 }, sky = { 150, 215, 255 }, road = { 116, 122, 134 }, trim = { 245, 178, 60 } },
-	{ name = "Desert", ground = { 222, 178, 112 }, sky = { 255, 222, 170 }, road = { 150, 120, 96 }, trim = { 70, 150, 160 } },
-	{ name = "Glacier", ground = { 222, 238, 250 }, sky = { 186, 216, 240 }, road = { 118, 138, 164 }, trim = { 90, 110, 220 } },
-	{ name = "Volcano", ground = { 214, 74, 30 }, sky = { 92, 52, 62 }, road = { 74, 66, 74 }, trim = { 255, 140, 40 } },
+	{
+		name = "Harbor", ground = { 38, 125, 190 }, sky = { 150, 215, 255 }, road = { 116, 122, 134 }, trim = { 245, 178, 60 },
+		walls = { { 244, 236, 222 }, { 240, 158, 128 }, { 128, 178, 220 } },
+		glass = { 70, 120, 170 }, roof = { 214, 84, 72 }, grass = { 116, 196, 92 }, leaf = { 72, 164, 84 },
+	},
+	{
+		name = "Desert", ground = { 222, 178, 112 }, sky = { 255, 222, 170 }, road = { 150, 120, 96 }, trim = { 70, 150, 160 },
+		walls = { { 240, 212, 168 }, { 214, 140, 96 }, { 250, 236, 208 } },
+		glass = { 90, 120, 130 }, roof = { 184, 92, 64 }, grass = { 206, 170, 100 }, leaf = { 116, 158, 82 },
+	},
+	{
+		name = "Glacier", ground = { 222, 238, 250 }, sky = { 186, 216, 240 }, road = { 118, 138, 164 }, trim = { 90, 110, 220 },
+		walls = { { 196, 214, 236 }, { 140, 164, 208 }, { 230, 226, 240 } },
+		glass = { 74, 104, 168 }, roof = { 246, 250, 255 }, grass = { 240, 248, 255 }, leaf = { 96, 156, 158 },
+	},
+	{
+		name = "Volcano", ground = { 214, 74, 30 }, sky = { 92, 52, 62 }, road = { 74, 66, 74 }, trim = { 255, 140, 40 },
+		walls = { { 98, 84, 98 }, { 126, 92, 92 }, { 78, 74, 94 } },
+		glass = { 255, 176, 80 }, roof = { 150, 52, 46 }, grass = { 88, 76, 84 }, leaf = { 156, 74, 54 },
+	},
 }
 Config.LevelsPerBiome = 3
 

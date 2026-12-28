@@ -1,5 +1,5 @@
 -- Plays levels 1-12 with a human-like bot that buys upgrades between runs.
--- Run: lune run tests/balance [seed] [nobase]
+-- Run: lune run tests/balance [seed] [nobase | clumsy]
 local process = require("@lune/process")
 
 local Config = require("../src/shared/Config")
@@ -9,8 +9,9 @@ local Sim = require("../src/shared/Sim")
 
 local LAST_LEVEL = 12
 local MAX_RUNS_PER_LEVEL = 40
-local REACTION = 0.25 -- seconds between decisions
-local AIM_ERROR = 1.3 -- studs, standard deviation
+local clumsy = process.args[2] == "clumsy" -- a slow new player who aims badly
+local REACTION = if clumsy then 0.6 else 0.25 -- seconds between decisions
+local AIM_ERROR = if clumsy then 3 else 1.3 -- studs, standard deviation
 local CRATE_SAFE_DEPTH = 40 -- goes for crates only when the horde is further away than this
 
 local seed = tonumber(process.args[1]) or 1

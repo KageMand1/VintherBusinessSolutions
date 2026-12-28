@@ -51,8 +51,9 @@ function LevelGen.get(number: number): Level
 	local rules = Config.Level
 	local road = Config.Road
 	local seconds = math.min(rules.maxSeconds, rules.baseSeconds + rules.secondsPerLevel * (number - 1))
-	local health = rules.baseHealth * rules.healthGrowth ^ (number - 1)
-	local coinValue = Economy.levelCoinValue(number)
+	local health = rules.baseHealth * rules.healthGrowth ^ (number - 1) * (rules.shapeHealth[number] or 1)
+	local crowd = rules.easeCrowd[number] or 1
+	local coinValue = Economy.levelCoinValue(number) / crowd -- fewer enemies pay as much as a full crowd
 	local spawns: { Spawn } = {}
 
 	local function spawn(t: number, kind: string, x: number, depthOffset: number, progress: number)
@@ -71,7 +72,7 @@ function LevelGen.get(number: number): Level
 	local t = 0.5
 	while t < seconds - 3 do
 		local progress = t / seconds
-		local count = math.min(24, math.floor(4 + progress * 12 + number * 0.5 + random() * 3))
+		local count = math.min(24, math.floor((4 + progress * 12 + number * 0.5 + random() * 3) * crowd))
 		for _ = 1, count do
 			local kind = "grunt"
 			if progress > 0.25 and random() < 0.14 then

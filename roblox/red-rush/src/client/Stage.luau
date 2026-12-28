@@ -75,6 +75,9 @@ local ROAD = Config.Road
 local ROAD_NEAR, ROAD_FAR = -40, 700 -- the road runs on until the haze hides it
 local MARKS_LENGTH = 340 -- lane dashes and posts repeat over this length
 local PROPS_LENGTH = 455 -- towers and banners
+local GROUND = -30 -- the water or sand far below the bridge
+local CITY_LENGTH = 440 -- houses and office towers
+local CITY_RISE = 80
 local PROPS_RISE = 80 -- they come up from below over this distance, so nothing pops in
 
 -- The timetable of a level is known, so things that are on their way are drawn long before
@@ -235,7 +238,7 @@ local function newText(parent: Instance): FloatText
 	}
 end
 
--- Road, railings, causeway piers, floating rocks and the props that scroll past.
+-- Road, railings, causeway piers, the town and the props that scroll past.
 local function buildWorld(self: any)
 	local folder = self.folder
 	local function block(size: Vector3, x: number, y: number, depth: number, color: Color3, theme: string?): Part
@@ -318,18 +321,94 @@ local function buildWorld(self: any)
 		end
 	end
 
-	-- Floating rocks far out to the sides.
-	for i = 1, 34 do
+	-- The town around the bridge: houses and trees on small islands, office towers and a skyline behind.
+	local cityLength = CITY_LENGTH
+	local function building(x: number, depth: number, turn: number)
+		local spin = CFrame.Angles(0, turn, 0)
+		return function(size: Vector3, offset: CFrame, theme: string | Color3, shape: Enum.PartType?)
+			local part = Figures.part(folder, size, if typeof(theme) == "Color3" then theme else grey)
+			if shape then
+				part.Shape = shape
+			end
+			if typeof(theme) == "string" then
+				table.insert(self.themed[theme], part)
+			end
+			local root = CFrame.new(x, 0, 0) * spin * offset
+			table.insert(self.scrollers, {
+				part = part,
+				offset = root,
+				depth = depth,
+				length = cityLength,
+				rise = CITY_RISE,
+			})
+			part.CFrame = root + Vector3.new(0, 0, -depth)
+		end
+	end
+	local function officeTower(x: number, depth: number, i: number, top: number, width: number)
+		local add = building(x, depth, 0)
+		local wall = "wall" .. (i % 3 + 1)
+		local height = top - GROUND
+		local middleY = GROUND + height / 2
+		add(Vector3.new(width, height, width), CFrame.new(0, middleY, 0), wall)
+		if i % 2 == 0 then
+			-- Bands of windows around the top floors.
+			for floor = 1, 4 do
+				add(Vector3.new(width + 0.3, 1.9, width + 0.3), CFrame.new(0, top + 0.8 - floor * 4.4, 0), "glass")
+			end
+		else
+			-- Tall windows from top to bottom.
+			add(Vector3.new(width + 0.3, height - 3, width * 0.4), CFrame.new(0, middleY - 1, 0), "glass")
+			add(Vector3.new(width * 0.4, height - 3, width + 0.3), CFrame.new(0, middleY - 1, 0), "glass")
+		end
+		add(Vector3.new(width + 1, 1, width + 1), CFrame.new(0, top + 0.5, 0), "trim")
+		if i % 3 == 0 then
+			add(Vector3.new(0.5, 7, 0.5), CFrame.new(0, top + 4.5, 0), white)
+			add(Vector3.one * 1.3, CFrame.new(0, top + 8.4, 0), Color3.fromRGB(255, 90, 80), Enum.PartType.Ball)
+		elseif i % 3 == 1 then
+			add(Vector3.new(width * 0.55, 2.6, width * 0.55), CFrame.new(0, top + 2.3, 0), wall)
+		end
+	end
+	local trunk = Color3.fromRGB(120, 82, 58)
+	local function island(x: number, depth: number, i: number, top: number)
+		local add = building(x, depth, i * 0.7)
+		add(Vector3.new(13, top - GROUND, 13), CFrame.new(0, (top + GROUND) / 2 - 0.6, 0), "rock")
+		add(Vector3.new(14, 1.4, 14), CFrame.new(0, top - 0.7, 0), "grass")
+		local function tree(tx: number, tz: number, size: number)
+			add(Vector3.new(0.9, 3, 0.9), CFrame.new(tx, top + 1.5, tz), trunk)
+			add(Vector3.one * size, CFrame.new(tx, top + 2.4 + size / 2, tz), "leaf", Enum.PartType.Ball)
+		end
+		tree(4.4, 3.6, 4)
+		if i % 3 == 2 then
+			tree(-3.6, 2.4, 5)
+			tree(-0.6, -3.8, 4.4)
+			return
+		end
+		add(Vector3.new(7, 5, 6), CFrame.new(-1.6, top + 2.5, -1.4), "wall" .. (i % 3 + 1))
+		add(Vector3.new(5.6, 5.6, 7), CFrame.new(-1.6, top + 5, -1.4) * CFrame.Angles(0, 0, math.rad(45)), "roof")
+		add(Vector3.new(4.6, 1.6, 6.2), CFrame.new(-1.6, top + 3, -1.4), "glass")
+	end
+	for i = 0, 15 do
 		local side = if i % 2 == 0 then 1 else -1
-		local x = side * (34 + (i * 37) % 41)
-		local depth = if i <= 14 then -10 + (i * 53) % 190 else 180 + (i * 53) % 420
-		local width = 7 + (i * 7) % 9
-		local height = 8 + (i * 11) % 22
-		local turn = CFrame.Angles(0, i * 0.9, 0)
-		local rock = block(Vector3.new(width, height, width), x, 0, depth, grey, "rock")
-		local cap = block(Vector3.new(width + 1, 1.6, width + 1), x, 0, depth, grey, "trim")
-		rock.CFrame = CFrame.new(x, height / 2 - 24, -depth) * turn
-		cap.CFrame = CFrame.new(x, height - 23.2, -depth) * turn
+		local depth = i * cityLength / 16
+		local x = side * (26 + (i * 5) % 9)
+		-- Every third is a tower, so the row does not get crowded.
+		if i % 3 == 0 then
+			officeTower(x + side * 2, depth, i // 3, 2 + (i * 7) % 11, 10 + i % 3)
+		else
+			island(x, depth, i, -9 + (i * 5) % 7)
+		end
+	end
+	for i = 0, 9 do
+		local side = if i % 2 == 0 then 1 else -1
+		officeTower(side * (54 + (i * 17) % 34), (i + 0.5) * cityLength / 10, i, 8 + (i * 13) % 27, 13 + i % 4)
+	end
+
+	-- A pale skyline that stands still far away in the haze.
+	for i = 1, 16 do
+		local side = if i % 2 == 0 then 1 else -1
+		local height = 50 + (i * 23) % 47
+		local width = 18 + (i * 7) % 13
+		block(Vector3.new(width, height, width), side * (34 + (i * 41) % 190), GROUND + height / 2, 430 + (i * 29) % 90, grey, "far")
 	end
 end
 
@@ -968,7 +1047,8 @@ local function new()
 		folder = folder,
 		atmosphere = atmosphere,
 		biome = 0,
-		themed = { ground = {}, road = {}, trim = {}, rock = {} } :: { [string]: { BasePart } },
+		themed = { ground = {}, road = {}, trim = {}, rock = {}, wall1 = {}, wall2 = {}, wall3 = {}, glass = {},
+			roof = {}, grass = {}, leaf = {}, far = {} } :: { [string]: { BasePart } },
 		scrollers = {} :: { Scroller },
 		scrolled = 0,
 		ghosts = { enemies = {}, barrels = {}, gates = {}, arch = nil } :: Ghosts,
@@ -1124,6 +1204,14 @@ function Stage.setLevel(self: Stage, levelNumber: number)
 		road = rgb(biome.road),
 		trim = trim,
 		rock = ground:Lerp(Color3.fromRGB(80, 70, 100), 0.45),
+		wall1 = rgb(biome.walls[1]),
+		wall2 = rgb(biome.walls[2]),
+		wall3 = rgb(biome.walls[3]),
+		glass = rgb(biome.glass),
+		roof = rgb(biome.roof),
+		grass = rgb(biome.grass),
+		leaf = rgb(biome.leaf),
+		far = sky:Lerp(rgb(biome.walls[1]), 0.35),
 	}
 	for theme, parts in self.themed do
 		for _, part in parts do
