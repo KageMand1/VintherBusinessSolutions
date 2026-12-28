@@ -96,10 +96,10 @@ Config.Weapons = {
 } :: { Weapon }
 
 Config.Enemies = {
-	grunt = { hp = 0.6, speed = 15, radius = 1, scale = 1.35, coins = 0.65, bite = 1 },
-	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 1.2, coins = 0.65, bite = 1 },
-	brute = { hp = 13, speed = 12, radius = 2, scale = 2.3, coins = 8, bite = 4 },
-	boss = { hp = 150, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
+	grunt = { hp = 0.6, speed = 15, radius = 1.2, scale = 1.75, coins = 0.65, bite = 1 },
+	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 1.6, coins = 0.65, bite = 1 },
+	brute = { hp = 13, speed = 12, radius = 2.4, scale = 2.8, coins = 8, bite = 4 },
+	boss = { hp = 150, speed = 8, radius = 4, scale = 4.5, coins = 60, bite = 1 },
 } :: { [string]: EnemyKind }
 
 -- Bosses take turns, one per level. trick decides what a boss does (see moveBoss in Sim).

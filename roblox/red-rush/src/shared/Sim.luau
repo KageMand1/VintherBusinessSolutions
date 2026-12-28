@@ -112,6 +112,11 @@ function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
 	}
 end
 
+-- Where in its walk enemy number index of the timetable is.
+function Sim.phase(index: number): number
+	return (index * 1.7) % (2 * math.pi)
+end
+
 -- Position of soldier number i relative to the squad's centre (sideways, forwards).
 function Sim.formation(i: number): (number, number)
 	local radius = Config.Squad.spacing * math.sqrt(i - 1)
@@ -200,7 +205,7 @@ local function spawnDue(sim: Sim)
 			maxHp = entry.hp,
 			coins = entry.coins,
 			offset = ((sim.nextSpawn * 0.618) % 1) * 2 - 1,
-			phase = (sim.nextSpawn * 1.7) % (2 * math.pi),
+			phase = Sim.phase(sim.nextSpawn - 1),
 			dead = false,
 		}
 		table.insert(sim.enemies, enemy)

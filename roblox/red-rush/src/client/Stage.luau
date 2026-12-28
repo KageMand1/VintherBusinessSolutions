@@ -68,11 +68,21 @@ type BombView = { ring: Part, core: Part, ball: Part }
 -- A crossbow tower. Parts from turnFrom and up follow the aim.
 type TowerView = { parts: { BasePart }, offsets: { CFrame }, turnFrom: number, age: number, kick: number }
 type Flash = { part: Part, left: number }
-type Scroller = { part: BasePart, offset: CFrame, depth: number }
+type Scroller = { part: BasePart, offset: CFrame, depth: number, length: number, rise: number }
+type Ghosts = { enemies: { Sim.Enemy }, barrels: { Sim.Barrel }, gates: { Sim.Gate }, arch: Sim.Arch? }
 
 local ROAD = Config.Road
-local ROAD_NEAR, ROAD_FAR = -40, 170
-local ROAD_LENGTH = ROAD_FAR - ROAD_NEAR
+local ROAD_NEAR, ROAD_FAR = -40, 700 -- the road runs on until the haze hides it
+local MARKS_LENGTH = 340 -- lane dashes and posts repeat over this length
+local PROPS_LENGTH = 455 -- towers and banners
+local PROPS_RISE = 80 -- they come up from below over this distance, so nothing pops in
+
+-- The timetable of a level is known, so things that are on their way are drawn long before
+-- they enter the simulation at ROAD.spawnDepth. They come up from under the road at VIEW_DEPTH.
+local VIEW_DEPTH = 260
+local VIEW_RISE = 25
+local LABEL_DEPTH = 125 -- signs are only shown closer than this
+local FAR_DEPTH = 140 -- further away than this, parts move only every third frame
 local BULLET_HEIGHT = 1.7 * Config.Squad.scale
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
 local COINS = 30
@@ -82,7 +92,7 @@ local FOV = 70
 local IDLE_DEPTH = 17 -- on the home screen the squad stands further up the road, clear of the buttons
 local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
 local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
-local ENEMY_PREWARM: { [string]: number } = { grunt = 120, runner = 30, brute = 10, boss = 1 }
+local ENEMY_PREWARM: { [string]: number } = { grunt = 190, runner = 40, brute = 14, boss = 2 }
 local STRIDE: { [string]: number } = { grunt = 11, runner = 16, brute = 7.5, boss = 5 }
 
 local Stage = {}
@@ -234,8 +244,14 @@ local function buildWorld(self: any)
 		end
 		return part
 	end
-	local function scroll(part: Part, x: number, y: number, depth: number)
-		table.insert(self.scrollers, { part = part, offset = CFrame.new(x, y, 0), depth = depth })
+	local function scroll(part: Part, x: number, y: number, depth: number, length: number, rise: number)
+		table.insert(self.scrollers, {
+			part = part,
+			offset = CFrame.new(x, y, 0),
+			depth = depth,
+			length = length,
+			rise = rise,
+		})
 		part.CFrame = CFrame.new(x, y, -depth)
 	end
 
@@ -243,38 +259,39 @@ local function buildWorld(self: any)
 	local white = Color3.fromRGB(245, 245, 250)
 	local stone = Color3.fromRGB(214, 208, 198)
 	local middle = (ROAD_NEAR + ROAD_FAR) / 2
+	local length = ROAD_FAR - ROAD_NEAR
 	local half = ROAD.halfWidth
 
 	block(Vector3.new(2048, 2, 2048), 0, -31, 200, grey, "ground")
-	local road = block(Vector3.new(half * 2 + 2, 3, ROAD_LENGTH), 0, -1.5, middle, grey, "road")
+	local road = block(Vector3.new(half * 2 + 2, 3, length), 0, -1.5, middle, grey, "road")
 	road.Material = Enum.Material.SmoothPlastic
 	for _, side in { -1, 1 } do
-		block(Vector3.new(0.8, 0.7, ROAD_LENGTH), side * (half + 1), 0.25, middle, grey, "trim")
-		block(Vector3.new(0.35, 0.35, ROAD_LENGTH), side * (half + 1), 1.7, middle, white)
-		block(Vector3.new(0.9, 0.5, ROAD_LENGTH), side * (half + 1), -3, middle, stone)
+		block(Vector3.new(0.8, 0.7, length), side * (half + 1), 0.25, middle, grey, "trim")
+		block(Vector3.new(0.35, 0.35, length), side * (half + 1), 1.7, middle, white)
+		block(Vector3.new(0.9, 0.5, length), side * (half + 1), -3, middle, stone)
 	end
-	for depth = ROAD_NEAR + 15, ROAD_FAR, 34 do
+	for depth = ROAD_NEAR + 15, 400, 34 do
 		block(Vector3.new(half * 1.6, 27, 5), 0, -16.5, depth, stone)
 	end
 
 	-- Low wall between the power-up lane and the horde lane.
-	block(Vector3.new(0.7, 0.8, 99), ROAD.laneSplit, 0.4, 75.5, grey, "trim")
+	block(Vector3.new(0.7, 0.8, ROAD_FAR - 26), ROAD.laneSplit, 0.4, (ROAD_FAR + 26) / 2, grey, "trim")
 	block(Vector3.new(1, 1.4, 1), ROAD.laneSplit, 0.7, 26, white)
 
 	-- Lane dashes and railing posts.
-	for i = 0, 20 do
-		local depth = i * ROAD_LENGTH / 21
+	for i = 0, 33 do
+		local depth = i * MARKS_LENGTH / 34
 		for _, x in { -half + 0.6, 4.25 } do
-			scroll(Figures.part(folder, Vector3.new(0.35, 0.1, 4), white), x, 0.04, depth)
+			scroll(Figures.part(folder, Vector3.new(0.35, 0.1, 4), white), x, 0.04, depth, MARKS_LENGTH, 0)
 		end
 		for _, side in { -1, 1 } do
-			scroll(Figures.part(folder, Vector3.new(0.6, 1.9, 0.6), white), side * (half + 1), 0.95, depth)
+			scroll(Figures.part(folder, Vector3.new(0.6, 1.9, 0.6), white), side * (half + 1), 0.95, depth, MARKS_LENGTH, 0)
 		end
 	end
 
 	-- Towers and banners take turns along both sides.
-	for i = 0, 5 do
-		local depth = i * ROAD_LENGTH / 6
+	for i = 0, 12 do
+		local depth = i * PROPS_LENGTH / 13
 		for _, side in { -1, 1 } do
 			local x = side * (half + 3.2)
 			local function prop(size: Vector3, dx: number, y: number, color: Color3, theme: string?)
@@ -282,7 +299,7 @@ local function buildWorld(self: any)
 				if theme then
 					table.insert(self.themed[theme], part)
 				end
-				scroll(part, x + side * dx, y, depth)
+				scroll(part, x + side * dx, y, depth, PROPS_LENGTH, 50)
 			end
 			if (i + (if side > 0 then 1 else 0)) % 2 == 0 then
 				prop(Vector3.new(3.4, 36, 3.4), 0, -12, stone) -- stands on the ground far below
@@ -300,10 +317,10 @@ local function buildWorld(self: any)
 	end
 
 	-- Floating rocks far out to the sides.
-	for i = 1, 14 do
+	for i = 1, 34 do
 		local side = if i % 2 == 0 then 1 else -1
 		local x = side * (34 + (i * 37) % 41)
-		local depth = -10 + (i * 53) % 190
+		local depth = if i <= 14 then -10 + (i * 53) % 190 else 180 + (i * 53) % 420
 		local width = 7 + (i * 7) % 9
 		local height = 8 + (i * 11) % 22
 		local turn = CFrame.Angles(0, i * 0.9, 0)
@@ -401,6 +418,11 @@ local function drawSquad(self: any, x: number, depth: number, count: number, dt:
 	end
 	self.shownSoldiers = count
 	self.focusX = x
+end
+
+-- How far below the road something is while it comes into view.
+local function sunk(depth: number, height: number): number
+	return -height * math.clamp((depth - VIEW_DEPTH + VIEW_RISE) / VIEW_RISE, 0, 1)
 end
 
 local function drawRunners(self: any, runners: { Sim.Runner })
@@ -540,10 +562,10 @@ local function drawArch(self: any, arch: Sim.Arch?)
 	if arch then
 		if not self.archShown then
 			setText(view.label, "x" .. arch.multiply)
-			setEnabled(view.gui, true)
 		end
+		setEnabled(view.gui, arch.depth < LABEL_DEPTH)
 		local pulse = math.sin(self.clock * 8) * 0.12
-		local root = CFrame.new(arch.x, 0, -arch.depth)
+		local root = CFrame.new(arch.x, sunk(arch.depth, 10), -arch.depth)
 		for i, part in view.parts do
 			push(self, part, root * view.offsets[i])
 		end
@@ -573,10 +595,81 @@ local function releaseEnemy(self: any, view: EnemyView)
 	table.insert(self.enemyPools[view.kind], view)
 end
 
-local function drawEnemies(self: any, sim: Sim.Sim, dt: number)
+-- Works out what is on its way but not in the simulation yet, and where it is right now.
+local function updateGhosts(self: any, sim: Sim.Sim): Ghosts
+	local ghosts: Ghosts = self.ghosts
+	local known = self.ghostOf
+	table.clear(ghosts.enemies)
+	table.clear(ghosts.barrels)
+	table.clear(ghosts.gates)
+	ghosts.arch = nil
+	if sim.state ~= "running" then
+		return ghosts
+	end
+	local level = sim.level
+	local extra = VIEW_DEPTH - ROAD.spawnDepth
+
+	for index = sim.nextSpawn, #level.spawns do
+		local entry = level.spawns[index]
+		local early = math.max(0, entry.t - sim.time)
+		if early * Config.Enemies.boss.speed > extra then
+			break -- even the slowest enemy is still out of sight
+		end
+		local depth = entry.depth + early * Config.Enemies[entry.kind].speed
+		if depth > VIEW_DEPTH then
+			continue
+		end
+		local ghost = known[entry]
+		if not ghost then
+			ghost = {
+				kind = entry.kind,
+				x = entry.x,
+				hp = entry.hp,
+				maxHp = entry.hp,
+				coins = 0,
+				offset = 0,
+				phase = Sim.phase(index),
+				dead = false,
+			}
+			known[entry] = ghost
+		end
+		ghost.depth = depth
+		table.insert(ghosts.enemies, ghost)
+	end
+
+	local function props(list: { any }, first: number, out: { any }, build: (any) -> any)
+		for index = first, #list do
+			local depth = ROAD.spawnDepth + (list[index].t - sim.time) * ROAD.scrollSpeed
+			if depth > VIEW_DEPTH then
+				break
+			end
+			local ghost = known[list[index]]
+			if not ghost then
+				ghost = build(list[index])
+				known[list[index]] = ghost
+			end
+			ghost.depth = depth
+			table.insert(out, ghost)
+		end
+	end
+	props(level.barrels, sim.nextBarrel, ghosts.barrels, function(entry)
+		return { hp = entry.hp, maxHp = entry.hp, reward = entry.reward }
+	end)
+	props(level.gates, sim.nextGate, ghosts.gates, function(entry)
+		return { left = entry.left, right = entry.right }
+	end)
+	local arches: { Sim.Arch } = {}
+	props(level.arches, sim.nextArch, arches, function(entry)
+		return { x = Config.Arch.centre, multiply = entry.multiply, time = 0 }
+	end)
+	ghosts.arch = arches[1]
+	return ghosts
+end
+
+local function drawEnemies(self: any, sim: Sim.Sim, enemies: { Sim.Enemy }, dt: number)
 	local frame = self.frame
 	local views = self.enemyViews
-	for _, enemy in sim.enemies do
+	for index, enemy in enemies do
 		if enemy.dead then
 			continue
 		end
@@ -588,12 +681,16 @@ local function drawEnemies(self: any, sim: Sim.Sim, dt: number)
 				Figures.tint(view.figure, sim.level.boss.tint)
 			end
 		end
+		local fresh = view.seen ~= frame - 1
 		view.seen = frame
+		if enemy.depth > FAR_DEPTH and not fresh and (frame + index) % 3 ~= 0 then
+			continue
+		end
 		local scale = Config.Enemies[enemy.kind].scale
 		local step = sim.time * STRIDE[enemy.kind] + enemy.phase
 		local wave = math.sin(step)
 		local lean = if enemy.kind == "runner" then 0.32 else 0.1
-		local root = CFrame.new(enemy.x, math.abs(wave) * 0.25 * scale, -enemy.depth)
+		local root = CFrame.new(enemy.x, math.abs(wave) * 0.25 * scale + sunk(enemy.depth, 5 * scale), -enemy.depth)
 			* CFrame.Angles(lean - view.jolt * 1.5, 0, wave * 0.07)
 		place(self, view.figure, root, wave * 0.75)
 		view.jolt = math.max(0, view.jolt - dt)
@@ -616,8 +713,12 @@ local function drawEnemies(self: any, sim: Sim.Sim, dt: number)
 			view.lost, view.lostFor = 0, 0
 		end
 	end
+end
+
+local function releaseUnseenEnemies(self: any)
+	local views = self.enemyViews
 	for enemy, view in views do
-		if view.seen ~= frame then
+		if view.seen ~= self.frame then
 			views[enemy] = nil
 			releaseEnemy(self, view)
 		end
@@ -647,7 +748,7 @@ local function releaseBarrel(self: any, view: BarrelView)
 	table.insert(self.barrelPool, view)
 end
 
-local function drawBarrels(self: any, barrels: { Sim.Barrel }, dt: number)
+local function drawBarrels(self: any, barrels: { Sim.Barrel }, dt: number, last: boolean)
 	local frame = self.frame
 	local views = self.barrelViews
 	for _, barrel in barrels do
@@ -662,9 +763,9 @@ local function drawBarrels(self: any, barrels: { Sim.Barrel }, dt: number)
 			view.jolt = 0
 			setText(view.hpLabel, Format.short(math.ceil(barrel.hp)))
 			setText(view.rewardLabel, Sim.rewardText(barrel.reward))
-			setEnabled(view.hpGui, true)
-			setEnabled(view.rewardGui, true)
 		end
+		setEnabled(view.hpGui, barrel.depth < LABEL_DEPTH)
+		setEnabled(view.rewardGui, barrel.depth < LABEL_DEPTH)
 		view.seen = frame
 		view.jolt = math.max(0, view.jolt - dt)
 		if view.hp ~= barrel.hp then
@@ -672,10 +773,13 @@ local function drawBarrels(self: any, barrels: { Sim.Barrel }, dt: number)
 			view.jolt = 0.08
 			setText(view.hpLabel, Format.short(math.max(1, math.ceil(barrel.hp))))
 		end
-		local root = CFrame.new(ROAD.powerLaneX, view.jolt * 4, -barrel.depth)
+		local root = CFrame.new(ROAD.powerLaneX, view.jolt * 4 + sunk(barrel.depth, 9), -barrel.depth)
 		for i, part in view.parts do
 			push(self, part, root * view.offsets[i])
 		end
+	end
+	if not last then
+		return
 	end
 	for barrel, view in views do
 		if view.seen ~= frame then
@@ -693,7 +797,7 @@ local function releaseGate(self: any, view: GateView)
 	table.insert(self.gatePool, view)
 end
 
-local function drawGates(self: any, gates: { Sim.Gate })
+local function drawGates(self: any, gates: { Sim.Gate }, last: boolean)
 	local frame = self.frame
 	local views = self.gateViews
 	for _, gate in gates do
@@ -709,14 +813,19 @@ local function drawGates(self: any, gates: { Sim.Gate })
 				end
 				view.parts[side].Color = color
 				setText(view.labels[side], Sim.rewardText(reward))
-				setEnabled(view.guis[side], true)
 			end
 		end
+		for _, gui in view.guis do
+			setEnabled(gui, gate.depth < LABEL_DEPTH)
+		end
 		view.seen = frame
-		local root = CFrame.new(0, 0, -gate.depth)
+		local root = CFrame.new(0, sunk(gate.depth, 9), -gate.depth)
 		for i, part in view.parts do
 			push(self, part, root * view.offsets[i])
 		end
+	end
+	if not last then
+		return
 	end
 	for gate, view in views do
 		if view.seen ~= frame then
@@ -895,6 +1004,8 @@ local function new()
 		themed = { ground = {}, road = {}, trim = {}, rock = {} } :: { [string]: { BasePart } },
 		scrollers = {} :: { Scroller },
 		scrolled = 0,
+		ghosts = { enemies = {}, barrels = {}, gates = {}, arch = nil } :: Ghosts,
+		ghostOf = {} :: { [any]: any },
 
 		moveParts = {} :: { BasePart },
 		moveCFrames = {} :: { CFrame },
@@ -1068,24 +1179,37 @@ function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
 	setWeapon(self, sim.loadout.weapon)
 
 	if sim.state == "running" then
-		self.scrolled = (self.scrolled + ROAD.scrollSpeed * dt) % ROAD_LENGTH
-		for _, scroller in self.scrollers do
-			local depth = ROAD_NEAR + (scroller.depth - self.scrolled - ROAD_NEAR) % ROAD_LENGTH
-			push(self, scroller.part, scroller.offset + Vector3.new(0, 0, -depth))
+		self.scrolled += ROAD.scrollSpeed * dt
+		for index, scroller in self.scrollers do
+			local length = scroller.length
+			local depth = ROAD_NEAR + (scroller.depth - self.scrolled - ROAD_NEAR) % length
+			if depth > FAR_DEPTH and (self.frame + index) % 3 ~= 0 then
+				continue
+			end
+			local hidden = 0
+			if scroller.rise > 0 then
+				hidden = scroller.rise * math.clamp((depth - ROAD_NEAR - length + PROPS_RISE) / PROPS_RISE, 0, 1)
+			end
+			push(self, scroller.part, scroller.offset + Vector3.new(0, -hidden, -depth))
 		end
 	end
 
 	drawSquad(self, sim.x, 0, sim.soldiers, dt, sim.state == "running")
-	drawEnemies(self, sim, dt)
+	local ghosts = updateGhosts(self, sim)
+	drawEnemies(self, sim, sim.enemies, dt)
+	drawEnemies(self, sim, ghosts.enemies, dt)
+	releaseUnseenEnemies(self)
 	drawRunners(self, sim.runners)
-	drawArch(self, sim.arch)
+	drawArch(self, sim.arch or ghosts.arch)
 	drawBombs(self, sim.bombs)
 	drawTowers(self, sim.towers, dt)
 	drawBolts(self, sim.bolts)
 	drawShield(self, sim, dt)
 	drawBullets(self, sim.bullets)
-	drawBarrels(self, sim.barrels, dt)
-	drawGates(self, sim.gates)
+	drawBarrels(self, sim.barrels, dt, false)
+	drawBarrels(self, ghosts.barrels, dt, true)
+	drawGates(self, sim.gates, false)
+	drawGates(self, ghosts.gates, true)
 
 	local ring = self.ring :: Part
 	if sim.rapidLeft > 0 and sim.soldiers > 0 then
@@ -1256,6 +1380,7 @@ function Stage.clear(self: Stage)
 		end
 	end
 	self.kills = 0
+	table.clear(self.ghostOf)
 	for _, view in self.barrelViews do
 		releaseBarrel(self, view)
 	end
