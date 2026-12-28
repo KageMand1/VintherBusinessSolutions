@@ -166,10 +166,33 @@ local function stepRun(current: Sim.Sim, dt: number)
 	ui:updatePicks(Sim.pickCharge(current), Sim.canPick(current, "tower"), Sim.canPick(current, "soldiers"))
 end
 
--- Keyboard shortcuts for the two choices.
+-- Hints and the selected button follow whatever the player is using right now.
+local function updateInputKind()
+	local preferred = UserInputService.PreferredInput
+	ui:setInput(
+		if preferred == Enum.PreferredInput.Gamepad
+			then "gamepad"
+			elseif preferred == Enum.PreferredInput.Touch then "touch"
+			else "keyboard"
+	)
+end
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateInputKind)
+updateInputKind()
+
+-- Keyboard and gamepad shortcuts.
 UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.ButtonB and not sim then
+		ui:back()
+		return
+	end
+	if processed then
+		return
+	end
 	local current = sim
-	if processed or not current then
+	if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
+		ui:press()
+	end
+	if not current then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonX then

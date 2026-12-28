@@ -28,6 +28,10 @@ local function isDown(...: Enum.KeyCode): boolean
 	return false
 end
 
+local function padDown(key: Enum.KeyCode): boolean
+	return UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, key)
+end
+
 function Input.start()
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or dragInput then
@@ -76,10 +80,10 @@ end
 -- Call once per frame. Returns the wanted sideways position.
 function Input.update(dt: number): number
 	local direction = stick
-	if isDown(Enum.KeyCode.A, Enum.KeyCode.Left) then
+	if isDown(Enum.KeyCode.A, Enum.KeyCode.Left) or padDown(Enum.KeyCode.DPadLeft) then
 		direction -= 1
 	end
-	if isDown(Enum.KeyCode.D, Enum.KeyCode.Right) then
+	if isDown(Enum.KeyCode.D, Enum.KeyCode.Right) or padDown(Enum.KeyCode.DPadRight) then
 		direction += 1
 	end
 	target = math.clamp(target + math.clamp(direction, -1, 1) * KEY_SPEED * dt, -LIMIT, LIMIT)

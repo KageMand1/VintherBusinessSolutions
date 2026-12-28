@@ -24,6 +24,8 @@ export type Callbacks = {
 	continue: () -> (),
 }
 
+export type InputKind = "touch" | "keyboard" | "gamepad"
+
 export type UI = {
 	setProfile: (self: UI, profile: Economy.Profile, clockOffset: number) -> (),
 	showHome: (self: UI) -> (),
@@ -42,6 +44,9 @@ export type UI = {
 	tick: (self: UI) -> (),
 	toast: (self: UI, text: string) -> (),
 	setBusy: (self: UI, busy: boolean) -> (),
+	setInput: (self: UI, kind: InputKind) -> (),
+	press: (self: UI) -> (), -- the big green button of the open screen
+	back: (self: UI) -> (), -- closes the daily reward if it is open
 }
 
 type Card = {
@@ -58,6 +63,18 @@ local DESIGN_WIDTH = 390
 local DESIGN_HEIGHT = 500 -- the least height every screen fits in
 local COLUMN_WIDTH = 480 -- menus never get wider than this
 local TOPBAR_HEIGHT = 58
+
+-- What the hints say for each way of playing.
+local STEER_HINTS = {
+	touch = "Drag left and right",
+	keyboard = "Drag, or use A and D",
+	gamepad = "Steer with the left stick",
+}
+local PICK_KEYS = {
+	touch = { "", "" },
+	keyboard = { "Q", "E" },
+	gamepad = { "X", "B" },
+}
 
 local WHITE = Color3.new(1, 1, 1)
 local INK = Color3.fromRGB(30, 34, 66)
@@ -189,6 +206,14 @@ function UI.new(callbacks: Callbacks): UI
 	local busy = false
 	local profile: Economy.Profile? = nil
 	local clockOffset = 0
+	local inputKind: InputKind = "touch"
+	local focus: GuiObject? = nil -- the main button of the open screen
+
+	-- With a gamepad there is no pointer, so the main button is selected as soon as a screen opens.
+	local function setFocus(target: GuiObject?)
+		focus = target
+		GuiService.SelectedObject = if inputKind == "gamepad" then target else nil
+	end
 
 	local gui: ScreenGui = make("ScreenGui", {
 		Name = "RedRushUI",
@@ -446,12 +471,15 @@ function UI.new(callbacks: Callbacks): UI
 			dailyLayer.Visible = true
 			dim.Visible = true
 			home.Visible = false
+			setFocus(claimButton)
 		end
 	end))
+	local playButton: TextButton
 	local function closeDaily()
 		dailyLayer.Visible = false
 		dim.Visible = false
 		home.Visible = true
+		setFocus(playButton)
 	end
 	closeButton.Activated:Connect(closeDaily)
 	claimButton.Activated:Connect(guard(function()
@@ -461,7 +489,7 @@ function UI.new(callbacks: Callbacks): UI
 		closeDaily()
 	end))
 
-	local playButton = button({ BackgroundColor3 = GREEN }, 24, {
+	playButton = button({ BackgroundColor3 = GREEN }, 24, {
 		label({ Text = "PLAY", Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.76) }),
 	})
 	local pulse: UIScale = make("UIScale", {})
@@ -626,7 +654,7 @@ function UI.new(callbacks: Callbacks): UI
 	local hintCrates = banner(236, 300, 28, "Shoot the crates for help!", GOLD)
 
 	-- Two choices at the bottom of the screen, filled by kills.
-	local picks: { { choice: string, button: TextButton, fill: Frame, ready: boolean } } = {}
+	local picks: { { choice: string, button: TextButton, fill: Frame, key: TextLabel, ready: boolean } } = {}
 	for index, choice in { "tower", "soldiers" } do
 		local fill = box({
 			BackgroundColor3 = GOLD,
@@ -647,6 +675,21 @@ function UI.new(callbacks: Callbacks): UI
 				ZIndex = 2,
 			}),
 		})
+		pickButton.Selectable = false -- a gamepad uses X and B, the stick is for steering
+		local key = label({ Position = UDim2.fromOffset(4, 3), Size = UDim2.new(1, -8, 1, -6) })
+		local keyBox = box({
+			BackgroundColor3 = INK,
+			BackgroundTransparency = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(if index == 1 then 1 else 0, 0, 0, 2),
+			Size = UDim2.fromOffset(28, 28),
+			ZIndex = 3,
+			Visible = false,
+			Parent = pickButton,
+		}, { corner(8), outline(2), key })
+		key:GetPropertyChangedSignal("Text"):Connect(function()
+			keyBox.Visible = key.Text ~= ""
+		end)
 		pickButton.AnchorPoint = Vector2.new(index - 1, 1)
 		pickButton.Position = UDim2.new(index - 1, if index == 1 then 4 else -4, 1, -16)
 		pickButton.Size = UDim2.fromOffset(100, 76)
@@ -654,7 +697,7 @@ function UI.new(callbacks: Callbacks): UI
 		pickButton.Activated:Connect(function()
 			callbacks.pick(choice)
 		end)
-		picks[index] = { choice = choice, button = pickButton, fill = fill, ready = false }
+		picks[index] = { choice = choice, button = pickButton, fill = fill, key = key, ready = false }
 	end
 	local shownCharge = -1
 
@@ -724,6 +767,7 @@ function UI.new(callbacks: Callbacks): UI
 		hud.Visible = screen == hud
 		resultLayer.Visible = screen == resultLayer
 		dim.Visible = screen == resultLayer
+		setFocus(if screen == home then playButton elseif screen == resultLayer then continueButton else nil)
 	end
 
 	---------------------------------------------------------------------------
@@ -913,6 +957,37 @@ function UI.new(callbacks: Callbacks): UI
 
 	function ui.setBusy(_self: UI, value: boolean)
 		busy = value
+	end
+
+	function ui.setInput(_self: UI, kind: InputKind)
+		inputKind = kind
+		hintDrag.Text = STEER_HINTS[kind]
+		for index, entry in picks do
+			entry.key.Text = PICK_KEYS[kind][index]
+		end
+		setFocus(focus)
+	end
+
+	function ui.press(_self: UI)
+		if busy or not profile then
+			return
+		end
+		if dailyLayer.Visible then
+			if dailyReady() then
+				callbacks.daily()
+			end
+			closeDaily()
+		elseif resultLayer.Visible then
+			callbacks.continue()
+		elseif home.Visible then
+			callbacks.play()
+		end
+	end
+
+	function ui.back(_self: UI)
+		if dailyLayer.Visible then
+			closeDaily()
+		end
 	end
 
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
