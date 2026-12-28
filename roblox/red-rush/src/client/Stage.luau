@@ -63,6 +63,8 @@ type Puff = {
 }
 -- A coin that jumps out of an enemy and flies to the counter in the top left corner.
 type Coin = { part: Part, from: Vector3, side: number, age: number }
+-- Red circle on the road and the bomb on its way down to it.
+type BombView = { ring: Part, core: Part, ball: Part }
 type Flash = { part: Part, left: number }
 type Scroller = { part: BasePart, offset: CFrame, depth: number }
 
@@ -417,6 +419,58 @@ local function drawRunners(self: any, runners: { Sim.Runner })
 	self.shownRunners = #runners
 end
 
+local function newBomb(parent: Instance): BombView
+	local radius = Config.BossTricks.bombRadius
+	local red = Color3.fromRGB(255, 50, 50)
+	local ring = Figures.part(parent, Vector3.new(0.12, radius * 2, radius * 2), red, Enum.Material.Neon)
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Transparency = 0.35
+	local core = Figures.part(parent, Vector3.new(0.14, 1, 1), red, Enum.Material.Neon)
+	core.Shape = Enum.PartType.Cylinder
+	core.Transparency = 0.2
+	local ball = Figures.part(parent, Vector3.one * 2.4, Color3.fromRGB(35, 35, 45))
+	ball.Shape = Enum.PartType.Ball
+	return { ring = ring, core = core, ball = ball }
+end
+
+local function drawBombs(self: any, bombs: { Sim.Bomb })
+	local flat = CFrame.Angles(0, 0, math.rad(90))
+	for i, bomb in bombs do
+		local view = self.bombs[i]
+		if not view then
+			view = newBomb(self.folder)
+			self.bombs[i] = view
+		end
+		-- The inner circle grows and fills the ring at the moment the bomb lands.
+		local t = 1 - math.max(0, bomb.left) / Config.BossTricks.bombFuse
+		local width = math.max(0.5, t * Config.BossTricks.bombRadius * 2)
+		view.core.Size = Vector3.new(0.14, width, width)
+		push(self, view.ring, CFrame.new(bomb.x, 0.14, 0) * flat)
+		push(self, view.core, CFrame.new(bomb.x, 0.2, 0) * flat)
+		local from, to = Vector3.new(bomb.fromX, 9, -bomb.fromDepth), Vector3.new(bomb.x, 1, 0)
+		push(self, view.ball, CFrame.new(from:Lerp(to, t) + Vector3.new(0, math.sin(t * math.pi) * 14, 0)))
+	end
+	for i = #bombs + 1, self.shownBombs do
+		local view = self.bombs[i]
+		park(self, { view.ring, view.core, view.ball })
+	end
+	self.shownBombs = #bombs
+end
+
+-- The guardian's shield covers one half of the boss and slides over when it changes side.
+local function drawShield(self: any, sim: Sim.Sim, dt: number)
+	local boss = sim.boss
+	if boss and not boss.dead and sim.shieldSide ~= 0 then
+		self.shieldX += (sim.shieldSide - self.shieldX) * (1 - math.exp(-14 * dt))
+		local spot = Vector3.new(boss.x + self.shieldX * 3.9, 7, 7 - boss.depth)
+		push(self, self.shield, CFrame.new(spot))
+		self.shieldShown = true
+	elseif self.shieldShown then
+		self.shieldShown = false
+		push(self, self.shield, Figures.PARKED)
+	end
+end
+
 local function drawArch(self: any, arch: Sim.Arch?)
 	local view = self.arch
 	if arch then
@@ -466,6 +520,9 @@ local function drawEnemies(self: any, sim: Sim.Sim, dt: number)
 		if not view then
 			view = acquireEnemy(self, enemy.kind)
 			views[enemy] = view
+			if enemy.kind == "boss" then
+				Figures.tint(view.figure, sim.level.boss.tint)
+			end
 		end
 		view.seen = frame
 		local scale = Config.Enemies[enemy.kind].scale
@@ -802,6 +859,11 @@ local function new()
 		runnerPool = {} :: { Figure },
 		shownRunners = 0,
 		arch = nil :: any,
+		bombs = {} :: { BombView },
+		shownBombs = 0,
+		shield = nil :: Part?,
+		shieldShown = false,
+		shieldX = 0,
 		archShown = false,
 		coins = {} :: { Coin },
 		nextCoin = 0,
@@ -863,6 +925,10 @@ local function new()
 		self.coins[i] = { part = part, from = Vector3.zero, side = 0, age = COIN_SECONDS }
 	end
 	self.arch = newArch(folder)
+	self.bombs[1] = newBomb(folder)
+	local shield = Figures.part(folder, Vector3.new(7.4, 13, 0.7), Color3.fromRGB(90, 200, 255), Enum.Material.Neon)
+	shield.Transparency = 0.2
+	self.shield = shield
 	self.damageText = function(position: Vector3, text: string)
 		self.nextText = self.nextText % COIN_TEXTS + 1
 		showText(self, self.nextText, text, position, 10, 3.6, 0.6, Color3.new(1, 1, 1))
@@ -885,7 +951,7 @@ local function new()
 	end
 	local ring = Figures.part(folder, Vector3.new(0.12, 4, 4), Color3.fromRGB(255, 220, 60), Enum.Material.Neon)
 	ring.Shape = Enum.PartType.Cylinder
-	ring.Transparency = 0.55
+	ring.Transparency = 0.35
 	self.ring = ring
 
 	folder.Parent = workspace
@@ -942,6 +1008,8 @@ function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
 	drawEnemies(self, sim, dt)
 	drawRunners(self, sim.runners)
 	drawArch(self, sim.arch)
+	drawBombs(self, sim.bombs)
+	drawShield(self, sim, dt)
 	drawBullets(self, sim.bullets)
 	drawBarrels(self, sim.barrels, dt)
 	drawGates(self, sim.gates)
@@ -997,6 +1065,9 @@ function Stage.event(self: Stage, event: Sim.Event)
 		else
 			puff(self, center, Vector3.new(0, 5, 0), 1.7 * scale, color)
 		end
+		if event.amount <= 0 then
+			return -- helpers called by a boss pay nothing
+		end
 		self.nextText = self.nextText % COIN_TEXTS + 1
 		local size = math.min(2.2, scale)
 		showText(
@@ -1029,6 +1100,14 @@ function Stage.event(self: Stage, event: Sim.Event)
 		puff(self, position, Vector3.new(0, 6, 0), 2.6, Color3.fromRGB(255, 40, 40))
 	elseif kind == "boss" then
 		self.shake = math.max(self.shake, 1.6)
+	elseif kind == "boom" then
+		self.shake = math.max(self.shake, 0.9)
+		burst(self, position, 10, 3, Color3.fromRGB(255, 140, 40))
+	elseif kind == "call" then
+		self.shake = math.max(self.shake, 0.4)
+		burst(self, position + Vector3.new(0, 5, 0), 6, 2, Color3.fromRGB(110, 235, 110))
+	elseif kind == "block" and math.random() < 0.25 then
+		puff(self, position + Vector3.new(0, 2, 6), Vector3.new(0, 6, 4), 1, Color3.fromRGB(150, 225, 255))
 	end
 end
 
@@ -1080,6 +1159,11 @@ function Stage.clear(self: Stage)
 	drawBullets(self, {})
 	drawRunners(self, {})
 	drawArch(self, nil)
+	drawBombs(self, {})
+	if self.shieldShown then
+		self.shieldShown = false
+		push(self, self.shield :: Part, Figures.PARKED)
+	end
 	for _, coin in self.coins do
 		if coin.age < COIN_SECONDS then
 			coin.age = COIN_SECONDS

@@ -64,6 +64,14 @@ local function decide(sim): number
 	local aim, nearest = densest(sim)
 	local target = aim or sim.x
 
+	local bomb = sim.bombs[1]
+	if bomb and math.abs(bomb.x - sim.x) < Config.BossTricks.bombRadius + 2 then
+		return if bomb.x > 0 then bomb.x - 8 else bomb.x + 8
+	end
+	if sim.boss and sim.shieldSide ~= 0 and nearest == sim.boss.depth then
+		target = sim.boss.x - sim.shieldSide * 3
+	end
+
 	local crate = false
 	for _, barrel in sim.barrels do
 		if barrel.hp > 0 and barrel.depth > 6 and nearest > CRATE_SAFE_DEPTH then

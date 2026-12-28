@@ -87,6 +87,29 @@ Config.Enemies = {
 	boss = { hp = 110, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
 } :: { [string]: EnemyKind }
 
+-- Bosses take turns, one per level. trick decides what a boss does (see moveBoss in Sim).
+Config.Bosses = {
+	{ name = "RED KING", tip = "Shoot him before he reaches you!", trick = "none", hp = 1, tint = nil },
+	{ name = "DASHER", tip = "Follow him from side to side!", trick = "dash", hp = 0.85, tint = { 255, 170, 30 } },
+	{ name = "CALLER", tip = "He calls for help!", trick = "call", hp = 0.85, tint = { 90, 220, 90 } },
+	{ name = "BOMBER", tip = "Get out of the red circles!", trick = "bomb", hp = 0.95, tint = { 40, 40, 55 } },
+	{ name = "GUARDIAN", tip = "Shoot past the shield!", trick = "shield", hp = 0.75, tint = { 70, 150, 255 } },
+}
+
+Config.BossTricks = {
+	dashCentre = 4,
+	dashSwing = 6,
+	dashSpeed = 1.3,
+	callSeconds = 4,
+	callCount = 5,
+	callHealth = 2.5, -- times the level's health
+	bombSeconds = 2.8, -- time between bombs
+	bombFuse = 1.5, -- warning time before one lands
+	bombRadius = 5.5,
+	bombShare = 0.5, -- part of the soldiers inside the circle that are lost
+	shieldSeconds = 3.5, -- time before the shield moves to the other side
+}
+
 Config.Level = {
 	baseSeconds = 45,
 	secondsPerLevel = 2,

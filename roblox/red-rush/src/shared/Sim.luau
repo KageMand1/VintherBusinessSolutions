@@ -30,6 +30,7 @@ export type Runner = {
 	last: Enemy?,
 	copied: boolean, -- has been through the arch
 }
+export type Bomb = { x: number, left: number, fromX: number, fromDepth: number }
 export type Event = { kind: string, x: number, depth: number, amount: number, text: string? }
 
 export type Sim = {
@@ -49,6 +50,10 @@ export type Sim = {
 	gates: { Gate },
 	arch: Arch?,
 	runners: { Runner },
+	bombs: { Bomb },
+	shieldSide: number, -- -1 or 1 while the boss holds a shield, otherwise 0
+	trickTime: number, -- seconds since the boss arrived
+	nextTrick: number,
 	events: { Event }, -- things that happened; the client reads and clears these
 	cooldown: number,
 	bossCooldown: number,
@@ -83,6 +88,10 @@ function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
 		gates = {},
 		arch = nil,
 		runners = {},
+		bombs = {},
+		shieldSide = 0,
+		trickTime = 0,
+		nextTrick = 1.5,
 		events = {},
 		cooldown = 0,
 		bossCooldown = 0,
@@ -320,6 +329,11 @@ local function moveShots(sim: Sim, shots: { any }, speed: number, dt: number)
 			if not nearest then
 				break
 			end
+			if nearest == sim.boss and sim.shieldSide ~= 0 and (bullet.x - nearest.x) * sim.shieldSide > 0 then
+				emit(sim, "block", bullet.x, nearest.depth, 0)
+				alive = false
+				break
+			end
 			nearest.hp -= bullet.damage
 			bullet.last = nearest
 			if nearest.hp <= 0 then
@@ -401,6 +415,75 @@ local function copyRunners(sim: Sim)
 	end
 end
 
+-- What makes each boss different. Runs while the boss is alive.
+local function moveBoss(sim: Sim, dt: number)
+	local boss = sim.boss
+	if not boss or boss.dead then
+		return
+	end
+	local rules = Config.BossTricks
+	local trick = sim.level.boss.trick
+	sim.trickTime += dt
+	if trick == "dash" and boss.depth >= Config.Horde.homeDepth then
+		boss.x = rules.dashCentre + math.sin(sim.trickTime * rules.dashSpeed) * rules.dashSwing
+	elseif trick == "shield" then
+		sim.shieldSide = if sim.trickTime // rules.shieldSeconds % 2 == 0 then -1 else 1
+	end
+
+	if sim.trickTime < sim.nextTrick then
+		return
+	end
+	if trick == "call" then
+		sim.nextTrick += rules.callSeconds
+		if #sim.enemies + rules.callCount > Config.Horde.maxAlive then
+			return
+		end
+		emit(sim, "call", boss.x, boss.depth, 0)
+		local left, right = Config.Road.laneSplit + 1.5, Config.Road.halfWidth - 1.5
+		for i = 1, rules.callCount do
+			local hp = sim.level.health * rules.callHealth
+			table.insert(sim.enemies, {
+				kind = "grunt",
+				x = math.clamp(boss.x + (i - (rules.callCount + 1) / 2) * 2.5, left, right),
+				depth = math.max(Config.Horde.contactDepth, boss.depth - 5),
+				hp = hp,
+				maxHp = hp,
+				coins = 0, -- helpers pay nothing, so the coin limit still holds
+				offset = (i - 1) / (rules.callCount - 1) * 2 - 1,
+				phase = i,
+				dead = false,
+			})
+		end
+	elseif trick == "bomb" then
+		sim.nextTrick += rules.bombSeconds
+		emit(sim, "throw", boss.x, boss.depth, 0)
+		table.insert(sim.bombs, { x = sim.x, left = rules.bombFuse, fromX = boss.x, fromDepth = boss.depth })
+	end
+end
+
+local function moveBombs(sim: Sim, dt: number)
+	local rules = Config.BossTricks
+	for i = #sim.bombs, 1, -1 do
+		local bomb = sim.bombs[i]
+		bomb.left -= dt
+		if bomb.left <= 0 then
+			table.remove(sim.bombs, i)
+			emit(sim, "boom", bomb.x, 0, 0)
+			local hit = 0
+			for soldier = 1, sim.soldiers do
+				local sideways, forwards = Sim.formation(soldier)
+				local dx = Sim.soldierX(sim.x, sideways) - bomb.x
+				if dx * dx + forwards * forwards <= rules.bombRadius ^ 2 then
+					hit += 1
+				end
+			end
+			if hit > 0 and sim.state == "running" then
+				loseSoldiers(sim, math.ceil(hit * rules.bombShare))
+			end
+		end
+	end
+end
+
 local function moveEnemies(sim: Sim, dt: number)
 	local horde = Config.Horde
 	local radius = Sim.squadRadius(sim.soldiers)
@@ -472,7 +555,9 @@ function Sim.step(sim: Sim, dt: number, targetX: number)
 	moveShots(sim, sim.bullets, Config.Squad.bulletSpeed, dt)
 	moveShots(sim, sim.runners, Config.Runners.speed, dt)
 	copyRunners(sim)
+	moveBoss(sim, dt)
 	moveEnemies(sim, dt)
+	moveBombs(sim, dt)
 	moveProps(sim, dt)
 end
 

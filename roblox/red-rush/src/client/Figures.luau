@@ -309,6 +309,25 @@ local function horde(parent: Instance, kind: string, scale: number): Figure
 	return figure
 end
 
+-- Colours a whole figure without touching its texture. nil removes the colour again.
+function Figures.tint(figure: Figure, tint: { number }?)
+	for _, part in figure.parts do
+		local glow = part:FindFirstChildOfClass("Highlight")
+		if tint then
+			local color = Color3.fromRGB(tint[1], tint[2], tint[3])
+			local highlight = glow or Instance.new("Highlight")
+			highlight.FillColor = color
+			highlight.FillTransparency = 0.55
+			highlight.OutlineColor = color
+			highlight.OutlineTransparency = 1
+			highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+			highlight.Parent = part
+		elseif glow then
+			glow:Destroy()
+		end
+	end
+end
+
 -- Brutes and the boss also get a health number above the head.
 function Figures.enemy(parent: Instance, kind: string, scale: number): Figure
 	local figure = meshFigure(parent, kind, scale) or horde(parent, kind, scale)

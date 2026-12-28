@@ -11,7 +11,7 @@ Jeg har kun set stillbilleder, så lyd og tempo er gæt.
 
 ## b) Det har vores spil allerede (ifølge koden)
 
-Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig skydning), op til 40 soldater, 6 våben, 4 opgraderinger, boss til sidst, 4 slags omgivelser, ædelsten ved 25, 50, 75 og 100 %, gratis kiste hvert 10. minut, daglig belønning, x3-port med strømme af soldater og serverkontrol mod snyd.
+Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig skydning), op til 40 soldater, 6 våben, 4 opgraderinger, fem bosser på skift med hvert sit trick, 4 slags omgivelser, ædelsten ved 25, 50, 75 og 100 %, gratis kiste hvert 10. minut, daglig belønning, x3-port med strømme af soldater og serverkontrol mod snyd.
 
 ## c) Køreplan
 
@@ -27,7 +27,7 @@ Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig 
 ### Næste måned
 | Opgave | Hvorfor | Sværhed |
 |---|---|---|
-| Flere bosser med hvert sit trick | Man vil se den næste | mellem |
+| ✅ Flere bosser med hvert sit trick (fem på skift) | Man vil se den næste | mellem |
 | Tårne og armbrøster, man køber under kampen | Flere valg i hver runde | mellem |
 | Base mellem runderne, som i Kingshot | Man bygger noget, der bliver stående | stor |
 | Skins til soldater og våben | Samling og stil | mellem |

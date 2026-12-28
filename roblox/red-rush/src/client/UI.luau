@@ -12,6 +12,7 @@ local Config = require(Shared.Config)
 local Economy = require(Shared.Economy)
 local Rewards = require(Shared.Rewards)
 local Format = require(Shared.Format)
+local LevelGen = require(Shared.LevelGen)
 
 export type Callbacks = {
 	play: () -> (),
@@ -574,6 +575,7 @@ function UI.new(callbacks: Callbacks): UI
 	end
 	local rapidText = banner(100, 220, 30, "", GOLD)
 	local bossBanner = banner(150, 260, 64, "BOSS!", RED)
+	local bossTip = banner(196, 330, 28, "", WHITE)
 	local hintDrag = banner(200, 300, 34, "Drag left and right", WHITE)
 	local hintCrates = banner(236, 300, 28, "Shoot the crates for help!", GOLD)
 
@@ -645,7 +647,7 @@ function UI.new(callbacks: Callbacks): UI
 		clockOffset = offset
 		coinsText.Text = Format.short(newProfile.coins)
 		gemsText.Text = Format.short(newProfile.gems)
-		levelText.Text = "LEVEL " .. newProfile.level
+		levelText.Text = `LEVEL {newProfile.level}: {LevelGen.get(newProfile.level).boss.name}`
 		bestFill.Size = UDim2.fromScale(newProfile.best, 1)
 		bestFill.Visible = newProfile.best > 0
 		bestText.Text = "BEST " .. math.floor(newProfile.best * 100) .. "%"
@@ -689,6 +691,10 @@ function UI.new(callbacks: Callbacks): UI
 		runLevel.Text = "LEVEL " .. levelNumber
 		rapidText.Visible = false
 		bossBanner.Visible = false
+		bossTip.Visible = false
+		local boss = LevelGen.get(levelNumber).boss
+		bossBanner.Text = boss.name .. "!"
+		bossTip.Text = boss.tip
 		hintDrag.Visible = true
 		hintCrates.Visible = true
 		show(hud)
@@ -747,11 +753,13 @@ function UI.new(callbacks: Callbacks): UI
 		if bossActive ~= shownBoss then
 			shownBoss = bossActive
 			bossBanner.Visible = bossActive
+			bossTip.Visible = bossActive
 			if bossActive then
 				local thisRun = runNumber
-				task.delay(2, function()
+				task.delay(3, function()
 					if thisRun == runNumber then
 						bossBanner.Visible = false
+						bossTip.Visible = false
 					end
 				end)
 			end

@@ -226,6 +226,67 @@ section("Arch", function()
 	check("runner limit holds", aimed <= Config.Runners.max)
 end)
 
+section("Bosses", function()
+	-- Jumps to the boss and keeps the squad where aim says.
+	local function fight(levelNumber: number, seconds: number, damage: number, aim: (any) -> number)
+		local loadout = { damage = damage, rate = 1, income = 1, soldiers = 20, weapon = 1 }
+		local sim = Sim.new(levelNumber, loadout)
+		sim.time = sim.level.seconds
+		sim.nextSpawn, sim.nextBarrel, sim.nextGate, sim.nextArch = #sim.level.spawns, 99, 99, 99
+		local seen: { [string]: number } = {}
+		local finish = sim.time + seconds
+		while sim.state == "running" and sim.time < finish do
+			Sim.step(sim, Sim.STEP, aim(sim))
+			for _, event in sim.events do
+				seen[event.kind] = (seen[event.kind] or 0) + 1
+			end
+			table.clear(sim.events)
+		end
+		return sim, seen
+	end
+	local function onBoss(offset: number)
+		return function(sim)
+			return if sim.boss then sim.boss.x + offset else 4
+		end
+	end
+	for number, boss in Config.Bosses do
+		check(`{boss.name} can be beaten`, (fight(number, 60, 1e5, onBoss(0))).state == "won")
+	end
+
+	local still = function()
+		return 4
+	end
+	local dash = 0
+	fight(2, 6, 0.01, function(sim)
+		dash = math.max(dash, if sim.boss then math.abs(sim.boss.x - 4) else 0)
+		return 4
+	end)
+	check("dasher moves sideways", dash > 5)
+
+	local called, callEvents = fight(3, 6, 0.01, still)
+	check("caller brings helpers", callEvents.call == 2 and #called.enemies > 5)
+	local paid = 0
+	for _, enemy in called.enemies do
+		paid += if enemy.kind == "grunt" then enemy.coins else 0
+	end
+	check("helpers pay nothing", paid == 0)
+
+	local hit = fight(4, 5, 0.01, still)
+	local dodged, bombs = fight(4, 5, 0.01, function(sim)
+		return if sim.bombs[1] then (if sim.bombs[1].x > 0 then -10.5 else 10.5) else sim.x
+	end)
+	check("bombs hurt a squad that stands still", hit.soldiers < 20)
+	check("bombs can be dodged", (bombs.boom or 0) > 0 and dodged.soldiers > hit.soldiers)
+
+	local function lost(side: number): number
+		local sim = fight(5, 6, 1, function(sim)
+			return if sim.boss then sim.boss.x + sim.shieldSide * side * 3.5 else 4
+		end)
+		return sim.boss.maxHp - sim.boss.hp
+	end
+	check("shooting past the shield works better", lost(-1) > lost(1) * 2)
+end)
+
 section("Sim", function()
 	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons }
 	local weak = Economy.loadout(Economy.newProfile())

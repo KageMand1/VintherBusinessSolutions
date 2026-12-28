@@ -17,6 +17,8 @@ export type Level = {
 	barrels: { Barrel },
 	gates: { Gate },
 	arches: { ArchEntry },
+	health: number,
+	boss: any, -- one row of Config.Bosses
 }
 
 local LevelGen = {}
@@ -83,6 +85,8 @@ function LevelGen.get(number: number): Level
 		t += 1.05
 	end
 	spawn(seconds, "boss", (left + right) / 2, 0, 1)
+	local boss = Config.Bosses[(number - 1) % #Config.Bosses + 1]
+	spawns[#spawns].hp *= boss.hp
 
 	local barrels: { Barrel } = {}
 	local index = 0
@@ -115,6 +119,8 @@ function LevelGen.get(number: number): Level
 		barrels = barrels,
 		gates = gates,
 		arches = arches,
+		health = health,
+		boss = boss,
 	}
 	cache[number] = level
 	return level
