@@ -62,7 +62,7 @@ local ROAD_LENGTH = ROAD_FAR - ROAD_NEAR
 local BULLET_HEIGHT = 1.7
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
 local FOV = 70
-local IDLE_DEPTH = 13 -- on the home screen the squad stands further up the road, clear of the buttons
+local IDLE_DEPTH = 17 -- on the home screen the squad stands further up the road, clear of the buttons
 local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
 local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
 local ENEMY_PREWARM: { [string]: number } = { grunt = 120, runner = 30, brute = 10, boss = 1 }

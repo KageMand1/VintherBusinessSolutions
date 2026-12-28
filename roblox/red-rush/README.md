@@ -15,13 +15,13 @@ Fremgang gemmes først, når spillet er udgivet, og "Enable Studio Access to API
 
 ## Blender-figurerne
 
-Spillet bruger simple klodser, indtil modellerne er importeret:
+Figurerne ligger i `assets/Models.rbxm` og kommer med, når spillet bygges. Hvis filen mangler, viser spillet simple klodser.
 
-1. I Studio: Import, og vælg `art/red_rush_models.glb`.
-2. Omdøb den nye model til `Models`, og flyt den til `ReplicatedStorage`.
-3. Højreklik på den, og gem den som `assets/Models.rbxm`, så `rojo build` tager den med fremover.
+Sådan skifter du dem ud:
 
-Modellerne bygges med Python i Blender: `art/characters/build_characters.py`, `art/props/build_props.py`, derefter `art/combine.py` og `art/make_model_data.py`.
+1. Byg modellerne med Python i Blender: `art/characters/build_characters.py`, `art/props/build_props.py`, derefter `art/combine.py` og `art/make_model_data.py`.
+2. Importér `art/red_rush_models.glb` i Studio.
+3. Saml alle MeshParts i en mappe, der hedder `Models`, og gem den som `assets/Models.rbxm`.
 
 ## Mapper
 

@@ -4,6 +4,7 @@
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared.Economy)
@@ -141,6 +142,7 @@ local function stepRun(current: Sim.Sim, dt: number)
 end
 
 GuiService.TouchControlsEnabled = false
+StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) -- it would cover the progress bar
 Input.start()
 
 local sinceTick = 0
