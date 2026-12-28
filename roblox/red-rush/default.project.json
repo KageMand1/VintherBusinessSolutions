@@ -4,7 +4,8 @@
     "$className": "DataModel",
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
-      "Action": { "$className": "RemoteFunction" }
+      "Action": { "$className": "RemoteFunction" },
+      "Models": { "$path": { "optional": "assets/Models.rbxm" } }
     },
     "ServerScriptService": {
       "Server": { "$path": "src/server" }

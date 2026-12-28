@@ -56,8 +56,8 @@ Config.Weapons = {
 } :: { Weapon }
 
 Config.Enemies = {
-	grunt = { hp = 1, speed = 15, radius = 1, scale = 1, coins = 1, bite = 1 },
-	runner = { hp = 0.6, speed = 25, radius = 0.9, scale = 0.85, coins = 1, bite = 1 },
+	grunt = { hp = 0.6, speed = 15, radius = 1, scale = 1, coins = 0.65, bite = 1 },
+	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 0.85, coins = 0.65, bite = 1 },
 	brute = { hp = 13, speed = 12, radius = 2, scale = 1.9, coins = 8, bite = 4 },
 	boss = { hp = 110, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
 } :: { [string]: EnemyKind }
@@ -78,7 +78,7 @@ Config.Level = {
 Config.GemMilestones = { 0.25, 0.5, 0.75, 1 }
 
 Config.Upgrades = {
-	damage = { base = 33, growth = 1.58, max = 60, currency = "coins" },
+	damage = { base = 26, growth = 1.58, max = 60, currency = "coins" },
 	rate = { base = 58, growth = 1.39, max = 25, currency = "coins" },
 	income = { base = 61, growth = 1.9, max = 30, currency = "coins" },
 	soldiers = { base = 5, growth = 1.8, max = 10, currency = "gems" },

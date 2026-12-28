@@ -67,7 +67,7 @@ function LevelGen.get(number: number): Level
 	local t = 0.5
 	while t < seconds - 3 do
 		local progress = t / seconds
-		local count = math.min(15, math.floor(2 + progress * 7 + number * 0.35 + random() * 2))
+		local count = math.min(24, math.floor(4 + progress * 12 + number * 0.5 + random() * 3))
 		for _ = 1, count do
 			local kind = "grunt"
 			if progress > 0.25 and random() < 0.14 then

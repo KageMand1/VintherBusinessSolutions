@@ -17,6 +17,7 @@ local UI = require(script.Parent.UI)
 local Action = ReplicatedStorage:WaitForChild("Action") :: RemoteFunction
 
 local MAX_STEPS_PER_FRAME = 6 -- on a very slow device the game slows down instead of freezing
+local LOAD_RETRY_SECONDS = 2
 local END_PAUSE = 0.9 -- seconds between the end of a run and the result screen
 
 local profile: Economy.Profile = Economy.newProfile()
@@ -158,9 +159,16 @@ RunService.RenderStepped:Connect(function(dt)
 	stage:updateCamera(dt)
 end)
 
-local reply = request("load")
+-- The server can be slow to load a save, so keep asking.
+while true do
+	local reply = request("load")
+	if reply and reply.ok then
+		break
+	end
+	task.wait(LOAD_RETRY_SECONDS)
+end
 goHome()
 -- New players go straight into the action instead of a menu.
-if reply and reply.ok and profile.runs == 0 then
+if profile.runs == 0 then
 	play()
 end

@@ -1,12 +1,19 @@
 --!strict
 -- Builds the blocky toy figures and the small helpers Stage uses to make parts and labels.
 -- A figure is a list of anchored parts plus where each one sits relative to the feet.
+-- When the Blender models are in ReplicatedStorage.Models they are used, otherwise simple blocks.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ModelData = require(script.Parent.ModelData)
 
 export type Figure = {
 	parts: { BasePart },
 	offsets: { CFrame },
 	pivots: { CFrame }, -- hip or shoulder, only used when the part swings
 	swings: { number }, -- how much the part swings while running, 0 = rigid
+	head: BasePart?, -- carries the health number
+	gun: BasePart?, -- set when the figure uses the Blender models
 	gui: BillboardGui?,
 	label: TextLabel?,
 }
@@ -37,6 +44,28 @@ function Figures.part(parent: Instance, size: Vector3, color: Color3, material: 
 	return part
 end
 
+local models = ReplicatedStorage:FindFirstChild("Models")
+
+-- Copies one Blender model, or returns nil when it has not been imported.
+-- The vector is where the model's middle sits compared with its origin.
+function Figures.mesh(parent: Instance, name: string, scale: number): (MeshPart?, Vector3)
+	local source = if models then models:FindFirstChild(name, true) else nil
+	local data = ModelData[name]
+	if not data or not source or not source:IsA("MeshPart") then
+		return nil, Vector3.zero
+	end
+	local part = source:Clone()
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Size = data.size * scale
+	part.CFrame = Figures.PARKED
+	part.Parent = parent
+	return part, data.centre * scale
+end
+
 -- A billboard with one big outlined text, sized in studs so it shrinks with distance.
 function Figures.label(adornee: BasePart, width: number, height: number, lift: number): (BillboardGui, TextLabel)
 	local gui = Instance.new("BillboardGui")
@@ -65,7 +94,7 @@ function Figures.label(adornee: BasePart, width: number, height: number, lift: n
 end
 
 local function newFigure(): Figure
-	return { parts = {}, offsets = {}, pivots = {}, swings = {}, gui = nil, label = nil }
+	return { parts = {}, offsets = {}, pivots = {}, swings = {}, head = nil, gun = nil, gui = nil, label = nil }
 end
 
 local function add(
@@ -85,8 +114,37 @@ local function add(
 	return part
 end
 
+-- Body and two legs from Blender. Returns nil when the models are missing.
+local function meshFigure(parent: Instance, name: string, scale: number): Figure?
+	local figure = newFigure()
+	local function insert(meshName: string, pivot: Vector3, swing: number): boolean
+		local part, centre = Figures.mesh(parent, meshName, scale)
+		if not part then
+			return false
+		end
+		table.insert(figure.parts, part)
+		table.insert(figure.offsets, CFrame.new(centre - pivot))
+		table.insert(figure.pivots, CFrame.new(pivot))
+		table.insert(figure.swings, swing)
+		return true
+	end
+	if not insert(name .. "_body", Vector3.zero, 0) then
+		return nil
+	end
+	figure.head = figure.parts[1]
+	for legName, swing in { [name .. "_legL"] = -1, [name .. "_legR"] = 1 } do
+		insert(legName, ModelData[legName].pivot * scale, swing)
+	end
+	return figure
+end
+
 -- Soldier: faces -Z, about 3.3 studs tall. The last two parts are the gun (see setGun).
-function Figures.soldier(parent: Instance): Figure
+function Figures.soldier(parent: Instance, isLeader: boolean): Figure
+	local model = meshFigure(parent, if isLeader then "leader" else "soldier", 1)
+	if model then
+		model.parts[1].CastShadow = true
+		return model
+	end
 	local figure = newFigure()
 	for _, side in { -1, 1 } do
 		add(figure, parent, Vector3.new(0.36, 1.1, 0.42), BLUE_DARK, CFrame.new(0, -0.55, 0), CFrame.new(side * 0.23, 1.1, 0), side)
@@ -101,6 +159,8 @@ function Figures.soldier(parent: Instance): Figure
 	return figure
 end
 
+local GRIP = Vector3.new(0.05, 1.75, -0.75) -- where the Blender soldier holds the gun
+
 -- One row per weapon tier: body size, muzzle size, body colour.
 local GUNS: { { any } } = {
 	{ Vector3.new(0.22, 0.28, 0.65), Vector3.new(0.14, 0.14, 0.2), GUN_DARK },
@@ -113,11 +173,28 @@ local GUNS: { { any } } = {
 
 -- How far in front of the soldier the muzzle is, for the flash.
 function Figures.muzzle(tier: number): number
+	if models then
+		return 0.3 - ModelData["gun" .. tier].muzzle.Z
+	end
 	local row = GUNS[math.clamp(tier, 1, #GUNS)]
 	return 0.3 + (row[1] :: Vector3).Z + (row[2] :: Vector3).Z
 end
 
 function Figures.setGun(figure: Figure, tier: number, glow: Color3)
+	if #figure.parts <= 4 then -- a Blender figure: body, two legs and one gun
+		local gun, centre = Figures.mesh(figure.parts[1].Parent :: Instance, "gun" .. tier, 1)
+		if gun then
+			if figure.gun then
+				figure.gun:Destroy()
+			end
+			figure.gun = gun
+			figure.parts[4] = gun
+			figure.offsets[4] = CFrame.new(centre + GRIP)
+			figure.pivots[4] = CFrame.identity
+			figure.swings[4] = 0
+		end
+		return
+	end
 	local row = GUNS[math.clamp(tier, 1, #GUNS)]
 	local bodySize, tipSize = row[1] :: Vector3, row[2] :: Vector3
 	local last = #figure.parts
@@ -207,11 +284,11 @@ end
 
 -- Brutes and the boss also get a health number above the head.
 function Figures.enemy(parent: Instance, kind: string, scale: number): Figure
-	local figure = horde(parent, kind, scale)
+	local figure = meshFigure(parent, kind, scale) or horde(parent, kind, scale)
 	if kind == "brute" or kind == "boss" then
-		local torso = figure.parts[3] -- the first part after the two legs
-		local width = if kind == "boss" then 11 else 5
-		local lift = scale * (if kind == "boss" then 2.8 else 2)
+		local torso = figure.head or figure.parts[3] -- in the block figures the torso comes after the legs
+		local width = if kind == "boss" then 6.5 else 5
+		local lift = scale * (if kind == "boss" then 2.3 else 2)
 		figure.gui, figure.label = Figures.label(torso, width, width * 0.36, lift)
 	end
 	return figure

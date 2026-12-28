@@ -106,6 +106,7 @@ local function label(props: { [string]: any }): TextLabel
 		Font = Enum.Font.FredokaOne,
 		TextColor3 = WHITE,
 		TextScaled = true,
+		Text = "",
 		Size = UDim2.fromScale(1, 1),
 	}, { make("UIStroke", { Color = INK, Thickness = 2 }) })
 	for key, value in props do
@@ -229,7 +230,7 @@ function UI.new(callbacks: Callbacks): UI
 	local toastText = label({ Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 1, -14) })
 	local toastBox: CanvasGroup = make("CanvasGroup", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 160),
+		Position = UDim2.new(0.5, 0, 0, 104),
 		Size = UDim2.fromOffset(300, 46),
 		BackgroundColor3 = INK,
 		BorderSizePixel = 0,

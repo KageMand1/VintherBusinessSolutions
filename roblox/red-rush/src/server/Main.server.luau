@@ -79,8 +79,9 @@ function actions.finish(player, profile, report)
 	return true, { result = result }
 end
 
-function actions.buy(player, profile, track)
-	if type(track) ~= "string" or runs[player] then
+function actions.buy(_, profile, track)
+	-- Buying during a run is fine: the run keeps the loadout it started with.
+	if type(track) ~= "string" then
 		return false, nil
 	end
 	return Economy.buy(profile, track), nil

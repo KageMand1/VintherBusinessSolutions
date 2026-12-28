@@ -62,9 +62,10 @@ local ROAD_LENGTH = ROAD_FAR - ROAD_NEAR
 local BULLET_HEIGHT = 1.7
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
 local FOV = 70
+local IDLE_DEPTH = 13 -- on the home screen the squad stands further up the road, clear of the buttons
 local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
 local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
-local ENEMY_PREWARM: { [string]: number } = { grunt = 90, runner = 30, brute = 10, boss = 1 }
+local ENEMY_PREWARM: { [string]: number } = { grunt = 120, runner = 30, brute = 10, boss = 1 }
 local STRIDE: { [string]: number } = { grunt = 11, runner = 16, brute = 7.5, boss = 5 }
 
 local Stage = {}
@@ -102,11 +103,17 @@ local function newBarrel(parent: Instance): BarrelView
 		table.insert(parts, part)
 		table.insert(offsets, CFrame.new(0, y, 0) * upright)
 	end
-	local band = Color3.fromRGB(70, 74, 92)
-	drum(4.4, 6.6, 2.2, Color3.fromRGB(196, 118, 52))
-	drum(0.5, 7, 0.9, band)
-	drum(0.5, 7, 3.5, band)
-	drum(0.3, 5.6, 4.5, Color3.fromRGB(255, 196, 70))
+	local crate, centre = Figures.mesh(parent, "crate", 1)
+	if crate then
+		table.insert(parts, crate)
+		table.insert(offsets, CFrame.new(centre))
+	else
+		local band = Color3.fromRGB(70, 74, 92)
+		drum(4.4, 6.6, 2.2, Color3.fromRGB(196, 118, 52))
+		drum(0.5, 7, 0.9, band)
+		drum(0.5, 7, 3.5, band)
+		drum(0.3, 5.6, 4.5, Color3.fromRGB(255, 196, 70))
+	end
 	local anchor = hidden(parent)
 	table.insert(parts, anchor)
 	table.insert(offsets, CFrame.new(0, 3, 0))
@@ -324,8 +331,8 @@ local function setWeapon(self: any, tier: number)
 	end
 end
 
--- Squad around (x, 0). New soldiers slide in from behind their slot.
-local function drawSquad(self: any, x: number, count: number, dt: number, running: boolean)
+-- Squad around (x, depth). New soldiers slide in from behind their slot.
+local function drawSquad(self: any, x: number, depth: number, count: number, dt: number, running: boolean)
 	local blend = 1 - math.exp(-12 * dt)
 	local clock = self.clock
 	count = math.min(count, #self.soldiers)
@@ -344,7 +351,7 @@ local function drawSquad(self: any, x: number, count: number, dt: number, runnin
 		else
 			bob, swing, lean = math.sin(clock * 2.2 + i * 0.7) * 0.07 + 0.07, 0, 0
 		end
-		local root = CFrame.new(x + slot.X, bob, -slot.Y)
+		local root = CFrame.new(Sim.soldierX(x, slot.X), bob, -slot.Y - depth)
 		place(self, self.soldiers[i], if lean == 0 then root else root * CFrame.Angles(lean, 0, 0), swing)
 	end
 	for i = count + 1, self.shownSoldiers do
@@ -681,7 +688,7 @@ local function new()
 		end
 	end
 	for i = 1, Config.Squad.max do
-		self.soldiers[i] = Figures.soldier(folder)
+		self.soldiers[i] = Figures.soldier(folder, i == 1)
 		self.slots[i] = Vector2.zero
 	end
 	for _ = 1, 10 do
@@ -770,7 +777,7 @@ function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
 		end
 	end
 
-	drawSquad(self, sim.x, sim.soldiers, dt, sim.state == "running")
+	drawSquad(self, sim.x, 0, sim.soldiers, dt, sim.state == "running")
 	drawEnemies(self, sim)
 	drawBullets(self, sim.bullets)
 	drawBarrels(self, sim.barrels, dt)
@@ -798,7 +805,7 @@ function Stage.idle(self: Stage, soldiers: number, weapon: number, dt: number)
 	end
 	self.clock += dt
 	setWeapon(self, weapon)
-	drawSquad(self, 0, soldiers, dt, false)
+	drawSquad(self, 0, IDLE_DEPTH, soldiers, dt, false)
 end
 
 function Stage.event(self: Stage, event: Sim.Event)
@@ -815,7 +822,7 @@ function Stage.event(self: Stage, event: Sim.Event)
 			local flash = self.flashes[i]
 			local slot = self.slots[math.random(self.shownSoldiers)]
 			flash.left = 0.05
-			push(self, flash.part, CFrame.new(event.x + slot.X + 0.38, BULLET_HEIGHT, -slot.Y - reach))
+			push(self, flash.part, CFrame.new(Sim.soldierX(event.x, slot.X) + 0.38, BULLET_HEIGHT, -slot.Y - reach))
 		end
 	elseif kind == "kill" then
 		local enemy = Config.Enemies[event.text or "grunt"]
@@ -876,7 +883,7 @@ function Stage.updateCamera(self: Stage, dt: number)
 	local aspect = viewport.X / math.max(1, viewport.Y)
 	local tanHorizontal = math.tan(math.rad(FOV) / 2) * math.max(0.05, aspect)
 	local needed = (ROAD.halfWidth + 1.5) / tanHorizontal / math.cos(SQUAD_ANGLE)
-	local distance = math.clamp(needed, 22, 60)
+	local distance = math.clamp(needed, 27, 60)
 
 	local down = PITCH + SQUAD_ANGLE
 	local x = self.focusX * 0.15

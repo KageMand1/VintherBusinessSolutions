@@ -83,6 +83,12 @@ function Sim.formation(i: number): (number, number)
 	return math.cos(angle) * radius, math.sin(angle) * radius
 end
 
+-- Where a soldier stands across the road. Large squads are squeezed in at the railing.
+function Sim.soldierX(centre: number, sideways: number): number
+	local limit = Config.Road.halfWidth - 0.5
+	return math.clamp(centre + sideways, -limit, limit)
+end
+
 function Sim.squadRadius(soldiers: number): number
 	return Config.Squad.spacing * math.sqrt(math.max(0, soldiers - 1)) + 0.8
 end
@@ -105,7 +111,7 @@ function Sim.rewardText(reward: LevelGen.Reward): string
 	elseif reward.kind == "multiply" then
 		return "x" .. reward.amount
 	elseif reward.kind == "power" then
-		return "DAMAGE +" .. math.floor(reward.amount * 100 + 0.5) .. "%"
+		return "+" .. math.floor(reward.amount * 100 + 0.5) .. "% DMG"
 	end
 	return "RAPID FIRE"
 end
@@ -115,6 +121,9 @@ local function emit(sim: Sim, kind: string, x: number, depth: number, amount: nu
 end
 
 local function giveReward(sim: Sim, reward: LevelGen.Reward)
+	if sim.state ~= "running" then
+		return
+	end
 	if reward.kind == "add" then
 		sim.soldiers = math.min(Config.Squad.max, sim.soldiers + reward.amount)
 	elseif reward.kind == "multiply" then
@@ -200,7 +209,7 @@ local function shoot(sim: Sim, dt: number)
 		for pellet = 1, weapon.pellets do
 			local fan = if weapon.pellets == 1 then 0 else (pellet - 1) / (weapon.pellets - 1) * 2 - 1
 			table.insert(sim.bullets, {
-				x = sim.x + x,
+				x = Sim.soldierX(sim.x, x),
 				depth = forward + 1.5,
 				vx = fan * weapon.spread,
 				damage = damage,
