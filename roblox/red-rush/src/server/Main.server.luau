@@ -117,6 +117,14 @@ function actions.collect(_, profile)
 	return coins > 0, { coins = coins }
 end
 
+function actions.sound(_, profile, level)
+	if type(level) ~= "number" or level ~= level then
+		return false, nil
+	end
+	profile.sound = math.clamp(math.floor(level), 0, 10)
+	return true, nil
+end
+
 local function invoke(player: Player, action: unknown, argument: unknown): Reply
 	local allowed = allow(player)
 	local profile = PlayerData.get(player)

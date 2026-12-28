@@ -31,6 +31,8 @@ local busy = false
 local inBase = false
 local celebrated = false -- the end of this run has been shown
 
+local soundChange = 0 -- counts presses on the volume buttons
+
 local stage = Stage.new()
 local ui: UI.UI
 
@@ -146,6 +148,20 @@ ui = UI.new({
 			Sfx.play("reward")
 			ui:toast(`Mine: +{Format.short(reply.coins)} coins`)
 		end
+	end,
+	sound = function(level)
+		Sfx.setLevel(level)
+		Sfx.play("reward") -- lets the player hear the new volume
+		soundChange += 1
+		local change = soundChange
+		task.delay(1, function()
+			-- Saved once the player stops pressing. Not through request, so it never blocks a button.
+			if change == soundChange then
+				pcall(function()
+					Action:InvokeServer("sound", level)
+				end)
+			end
+		end)
 	end,
 	chest = function()
 		local reply = request("chest")
@@ -268,6 +284,8 @@ while true do
 	end
 	task.wait(LOAD_RETRY_SECONDS)
 end
+Sfx.setLevel(profile.sound)
+ui:setSound(profile.sound)
 goHome()
 -- New players go straight into the action instead of a menu.
 if profile.runs == 0 then

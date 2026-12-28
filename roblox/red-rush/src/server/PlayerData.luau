@@ -62,6 +62,7 @@ local function repair(stored: any): Economy.Profile
 	for building, rules in Config.Base.buildings do
 		data[building] = math.min(rules.max, math.floor(data[building]))
 	end
+	profile.sound = math.min(10, math.floor(profile.sound))
 	profile.weapon = math.min(profile.weapon, #Config.Weapons)
 	return profile
 end

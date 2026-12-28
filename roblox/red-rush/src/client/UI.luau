@@ -19,6 +19,7 @@ export type Callbacks = {
 	play: () -> (),
 	buy: (track: string) -> (),
 	chest: () -> (),
+	sound: (level: number) -> (),
 	daily: () -> (),
 	pick: (choice: string) -> (),
 	base: (open: boolean) -> (),
@@ -32,6 +33,7 @@ export type InputKind = "touch" | "keyboard" | "gamepad"
 export type UI = {
 	setProfile: (self: UI, profile: Economy.Profile, clockOffset: number) -> (),
 	showHome: (self: UI) -> (),
+	setSound: (self: UI, level: number) -> (),
 	showBase: (self: UI) -> (),
 	showRun: (self: UI, levelNumber: number) -> (),
 	showResult: (self: UI, result: Rewards.Result) -> (),
@@ -1085,7 +1087,77 @@ function UI.new(callbacks: Callbacks): UI
 	end)
 	local countTween: Tween? = nil
 
+	---------------------------------------------------------------------------
+	-- Volume: a speaker in the corner that opens a small panel
+
+	local soundLayer = layer(math.huge, 5)
+	local soundLevel = Config.SoundLevel
+	local soundOpened = 0 -- counts uses, so the panel closes a while after the last one
+	local soundIcon = label({ Position = UDim2.fromScale(0.14, 0.1), Size = UDim2.fromScale(0.72, 0.72) })
+	local soundButton = button({ BackgroundColor3 = BLUE, Size = UDim2.fromOffset(40, 40) }, 12, { soundIcon })
+	soundButton.Parent = soundLayer
+	local soundPanel = box({
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.05,
+		Size = UDim2.fromOffset(236, 56),
+		Active = true, -- a touch here must not steer the squad
+		Visible = false,
+		Parent = soundLayer,
+	}, { corner(16) })
+	local bars: { Frame } = {}
+	for i = 1, 10 do
+		bars[i] = box({
+			BackgroundTransparency = 0,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 59 + (i - 1) * 12, 1, -12),
+			Size = UDim2.fromOffset(9, 7 + i * 2.5),
+			Parent = soundPanel,
+		}, { corner(3) })
+	end
+	local function drawSound()
+		soundIcon.Text = if soundLevel > 0 then "🔊" else "🔇"
+		for i, bar in bars do
+			bar.BackgroundColor3 = if i <= soundLevel then GREEN else GREY
+		end
+	end
+	local function keepSoundOpen()
+		soundOpened += 1
+		local use = soundOpened
+		task.delay(4, function()
+			if use == soundOpened then
+				soundPanel.Visible = false
+			end
+		end)
+	end
+	for _, step in { -1, 1 } do
+		local change = button({ BackgroundColor3 = if step < 0 then RED else GREEN, Size = UDim2.fromOffset(40, 40) }, 12, {
+			label({ Text = if step < 0 then "-" else "+", Position = UDim2.fromScale(0.1, 0.02), Size = UDim2.fromScale(0.8, 0.86) }),
+		})
+		change.Position = UDim2.fromOffset(if step < 0 then 8 else 188, 8)
+		change.Parent = soundPanel
+		change.Activated:Connect(function()
+			keepSoundOpen()
+			local level = math.clamp(soundLevel + step, 0, 10)
+			if level ~= soundLevel then
+				soundLevel = level
+				drawSound()
+				callbacks.sound(level)
+			end
+		end)
+	end
+	soundButton.Activated:Connect(function()
+		soundPanel.Visible = not soundPanel.Visible
+		keepSoundOpen()
+	end)
+	drawSound()
+
 	local function show(screen: Frame)
+		-- Below the counters in a run, below the cross in the base, and in the free corner at home.
+		local y = if screen == hud then 92 elseif screen == baseLayer then 54 else 0
+		soundButton.Position = UDim2.fromOffset(4, y)
+		soundPanel.Position = UDim2.fromOffset(4, y + 48)
+		soundPanel.Visible = false
+		soundLayer.Visible = screen ~= resultLayer
 		dailyLayer.Visible = false
 		home.Visible = screen == home
 		baseLayer.Visible = screen == baseLayer
@@ -1148,6 +1220,11 @@ function UI.new(callbacks: Callbacks): UI
 		updateChest()
 		updateDaily()
 		updateBase()
+	end
+
+	function ui.setSound(_self: UI, level: number)
+		soundLevel = level
+		drawSound()
 	end
 
 	function ui.showBase(_self: UI)

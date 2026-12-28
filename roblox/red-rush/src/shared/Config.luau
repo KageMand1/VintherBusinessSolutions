@@ -185,6 +185,8 @@ Config.Base = {
 	labMeter = 0.06, -- how much faster the tower meter fills per level
 }
 
+Config.SoundLevel = 5 -- volume for new players, from 0 to 10
+
 -- The look changes every third level.
 Config.Biomes = {
 	{

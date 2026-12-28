@@ -22,6 +22,7 @@ export type Profile = {
 	lab: number,
 	workshop: number,
 	mineAt: number, -- unix time when the mine was last emptied
+	sound: number, -- volume the player chose, 0 to 10
 }
 
 export type Loadout = {
@@ -58,6 +59,7 @@ function Economy.newProfile(): Profile
 		lab = 0,
 		workshop = 0,
 		mineAt = 0,
+		sound = Config.SoundLevel,
 	}
 end
 
