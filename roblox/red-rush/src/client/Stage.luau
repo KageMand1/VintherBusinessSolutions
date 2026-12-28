@@ -278,6 +278,12 @@ local function buildWorld(self: any)
 	local half = ROAD.halfWidth
 
 	block(Vector3.new(2048, 2, 2048), 0, -31, 200, grey, "ground")
+	-- The sky: a huge box beyond the fog in the colour of the level. An Atmosphere cannot do this without
+	-- a Sky object, and its blue would then tint the desert and the volcano.
+	block(Vector3.new(2048, 1000, 4), 0, 460, 1020, grey, "sky")
+	block(Vector3.new(4, 1000, 2048), -1022, 460, 0, grey, "sky")
+	block(Vector3.new(4, 1000, 2048), 1022, 460, 0, grey, "sky")
+	block(Vector3.new(2048, 4, 2048), 0, 960, 0, grey, "sky")
 	local road = block(Vector3.new(half * 2 + 2, 3, length), 0, -1.5, middle, grey, "road")
 	road.Material = Enum.Material.SmoothPlastic
 	for _, side in { -1, 1 } do
@@ -1034,12 +1040,9 @@ local function new()
 	local folder = Instance.new("Folder")
 	folder.Name = "Stage"
 
-	local atmosphere = Instance.new("Atmosphere")
-	atmosphere.Density = 0.34
-	atmosphere.Offset = 0.1
-	atmosphere.Haze = 1.8
-	atmosphere.Glare = 0
-	atmosphere.Parent = Lighting
+	-- Fog fades everything into the colour of the sky walls, see buildWorld.
+	Lighting.FogStart = 150
+	Lighting.FogEnd = 900
 
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Saturation = 0.18
@@ -1055,10 +1058,9 @@ local function new()
 
 	local self = {
 		folder = folder,
-		atmosphere = atmosphere,
 		biome = 0,
 		themed = { ground = {}, road = {}, trim = {}, rock = {}, wall1 = {}, wall2 = {}, wall3 = {}, glass = {},
-			roof = {}, grass = {}, leaf = {}, far = {} } :: { [string]: { BasePart } },
+			roof = {}, grass = {}, leaf = {}, far = {}, sky = {} } :: { [string]: { BasePart } },
 		scrollers = {} :: { Scroller },
 		scrolled = 0,
 		ghosts = { enemies = {}, barrels = {}, gates = {}, arch = nil } :: Ghosts,
@@ -1221,6 +1223,7 @@ function Stage.setLevel(self: Stage, levelNumber: number)
 		roof = rgb(biome.roof),
 		grass = rgb(biome.grass),
 		leaf = rgb(biome.leaf),
+		sky = sky,
 		far = sky:Lerp(rgb(biome.walls[1]), 0.35),
 	}
 	for theme, parts in self.themed do
@@ -1228,8 +1231,7 @@ function Stage.setLevel(self: Stage, levelNumber: number)
 			part.Color = colors[theme]
 		end
 	end
-	self.atmosphere.Color = sky
-	self.atmosphere.Decay = sky
+	Lighting.FogColor = sky
 	Lighting.ColorShift_Top = sky:Lerp(Color3.new(1, 1, 1), 0.7)
 end
 
