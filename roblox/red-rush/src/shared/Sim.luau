@@ -20,6 +20,16 @@ export type Enemy = {
 export type Bullet = { x: number, depth: number, vx: number, damage: number, pierce: number, last: Enemy? }
 export type Barrel = { depth: number, hp: number, maxHp: number, reward: LevelGen.Reward }
 export type Gate = { depth: number, left: LevelGen.Reward, right: LevelGen.Reward }
+export type Arch = { x: number, depth: number, multiply: number, time: number } -- time = seconds since it stopped
+export type Runner = {
+	x: number,
+	depth: number,
+	vx: number,
+	damage: number,
+	pierce: number,
+	last: Enemy?,
+	copied: boolean, -- has been through the arch
+}
 export type Event = { kind: string, x: number, depth: number, amount: number, text: string? }
 
 export type Sim = {
@@ -37,12 +47,16 @@ export type Sim = {
 	bullets: { Bullet },
 	barrels: { Barrel },
 	gates: { Gate },
+	arch: Arch?,
+	runners: { Runner },
 	events: { Event }, -- things that happened; the client reads and clears these
 	cooldown: number,
 	bossCooldown: number,
 	nextSpawn: number,
 	nextBarrel: number,
 	nextGate: number,
+	nextArch: number,
+	runnerCooldown: number,
 }
 
 local Sim = {}
@@ -67,12 +81,16 @@ function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
 		bullets = {},
 		barrels = {},
 		gates = {},
+		arch = nil,
+		runners = {},
 		events = {},
 		cooldown = 0,
 		bossCooldown = 0,
 		nextSpawn = 1,
 		nextBarrel = 1,
 		nextGate = 1,
+		nextArch = 1,
+		runnerCooldown = 0,
 	}
 end
 
@@ -190,6 +208,12 @@ local function spawnDue(sim: Sim)
 		sim.nextGate += 1
 		table.insert(sim.gates, { depth = Config.Road.spawnDepth, left = gate.left, right = gate.right })
 	end
+
+	local arch = level.arches[sim.nextArch]
+	if arch and arch.t <= sim.time then
+		sim.nextArch += 1
+		sim.arch = { x = Config.Arch.centre, depth = Config.Road.spawnDepth, multiply = arch.multiply, time = 0 }
+	end
 end
 
 local function shoot(sim: Sim, dt: number)
@@ -238,7 +262,11 @@ local function hitBarrel(sim: Sim, barrel: Barrel, damage: number)
 	end
 end
 
-local function moveBullets(sim: Sim, dt: number)
+-- Moves bullets or runners forwards and lets them hit whatever is in the way.
+local function moveShots(sim: Sim, shots: { any }, speed: number, dt: number)
+	if #shots == 0 then
+		return
+	end
 	local columns: { [number]: { Enemy } } = {}
 	for _, enemy in sim.enemies do
 		local radius = Config.Enemies[enemy.kind].radius + 0.4
@@ -252,10 +280,8 @@ local function moveBullets(sim: Sim, dt: number)
 		end
 	end
 
-	local speed = Config.Squad.bulletSpeed
-	local bullets = sim.bullets
-	for i = #bullets, 1, -1 do
-		local bullet = bullets[i]
+	for i = #shots, 1, -1 do
+		local bullet = shots[i]
 		local from = bullet.depth
 		bullet.depth += speed * dt
 		bullet.x += bullet.vx * dt
@@ -304,8 +330,73 @@ local function moveBullets(sim: Sim, dt: number)
 		end
 
 		if not alive then
-			bullets[i] = bullets[#bullets]
-			bullets[#bullets] = nil
+			shots[i] = shots[#shots]
+			shots[#shots] = nil
+		end
+	end
+end
+
+-- The arch slides in, swings from side to side for a while and then disappears.
+local function moveArch(sim: Sim, dt: number)
+	local arch = sim.arch
+	if not arch then
+		return
+	end
+	local rules = Config.Arch
+	if arch.depth > rules.holdDepth then
+		arch.depth = math.max(rules.holdDepth, arch.depth - Config.Road.scrollSpeed * dt)
+		if arch.depth == rules.holdDepth then
+			emit(sim, "stream", sim.x, 0, arch.multiply)
+		end
+		return
+	end
+	arch.time += dt
+	arch.x = rules.centre + math.sin(arch.time * rules.swingSpeed) * rules.swing
+	if arch.time >= rules.seconds then
+		sim.arch = nil
+		return
+	end
+
+	sim.runnerCooldown -= dt
+	if sim.runnerCooldown <= 0 and #sim.runners < Config.Runners.max then
+		sim.runnerCooldown = Config.Runners.interval
+		local weapon = Config.Weapons[sim.loadout.weapon]
+		local squadFire = weapon.damage * weapon.pellets * weapon.rate * sim.loadout.damage * sim.loadout.rate
+		table.insert(sim.runners, {
+			x = Sim.soldierX(sim.x, ((sim.time * 7.3) % 1 - 0.5) * 2),
+			depth = 1,
+			vx = 0,
+			damage = squadFire * sim.power * sim.soldiers * Config.Runners.power,
+			pierce = 0,
+			last = nil,
+			copied = false,
+		})
+	end
+end
+
+local function copyRunners(sim: Sim)
+	local arch = sim.arch
+	if not arch then
+		return
+	end
+	for i = 1, #sim.runners do
+		local runner = sim.runners[i]
+		if runner.copied or runner.depth < arch.depth then
+			continue
+		end
+		runner.copied = true
+		if math.abs(runner.x - arch.x) > Config.Arch.halfWidth then
+			continue
+		end
+		emit(sim, "copy", runner.x, arch.depth, arch.multiply)
+		for copy = 1, arch.multiply - 1 do
+			if #sim.runners >= Config.Runners.max then
+				break
+			end
+			local side = if copy % 2 == 0 then 1 else -1
+			local clone = table.clone(runner)
+			clone.vx = side * Config.Runners.fan
+			table.insert(sim.runners, clone)
 		end
 	end
 end
@@ -377,7 +468,10 @@ function Sim.step(sim: Sim, dt: number, targetX: number)
 
 	spawnDue(sim)
 	shoot(sim, dt)
-	moveBullets(sim, dt)
+	moveArch(sim, dt)
+	moveShots(sim, sim.bullets, Config.Squad.bulletSpeed, dt)
+	moveShots(sim, sim.runners, Config.Runners.speed, dt)
+	copyRunners(sim)
 	moveEnemies(sim, dt)
 	moveProps(sim, dt)
 end

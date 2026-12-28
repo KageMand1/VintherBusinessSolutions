@@ -8,6 +8,7 @@ local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared.Economy)
+local Format = require(Shared.Format)
 local Sim = require(Shared.Sim)
 
 local Input = require(script.Parent.Input)
@@ -26,6 +27,7 @@ local clockOffset = 0
 local sim: Sim.Sim? = nil
 local unusedTime = 0
 local busy = false
+local celebrated = false -- the end of this run has been shown
 
 local stage = Stage.new()
 local ui: UI.UI
@@ -73,6 +75,7 @@ local function play()
 	local newSim = Sim.new(reply.level, reply.loadout)
 	Input.reset(newSim.x)
 	unusedTime = 0
+	celebrated = false
 	stage:clear()
 	stage:setLevel(reply.level)
 	ui:showRun(reply.level)
@@ -102,11 +105,18 @@ ui = UI.new({
 			Sfx.play("buy")
 		end
 	end,
+	daily = function()
+		local reply = request("daily")
+		if reply and reply.ok then
+			Sfx.play("reward")
+			ui:toast(`Daily reward: +{Format.short(reply.coins)} 💰  +{reply.gems} 💎`)
+		end
+	end,
 	chest = function()
 		local reply = request("chest")
 		if reply and reply.ok then
 			Sfx.play("reward")
-			ui:toast(`Chest: +{reply.coins} 💰  +{reply.gems} 💎`)
+			ui:toast(`Chest: +{Format.short(reply.coins)} 💰  +{reply.gems} 💎`)
 		end
 	end,
 })
@@ -121,6 +131,14 @@ local function stepRun(current: Sim.Sim, dt: number)
 		end
 		if current.state ~= "running" then
 			task.spawn(endRun, current)
+		end
+	end
+
+	if current.state ~= "running" and not celebrated then
+		celebrated = true
+		Sfx.play(current.state)
+		if current.state == "won" then
+			stage:celebrate()
 		end
 	end
 

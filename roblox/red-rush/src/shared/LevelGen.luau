@@ -9,12 +9,14 @@ export type Reward = { kind: string, amount: number }
 export type Spawn = { t: number, kind: string, x: number, depth: number, hp: number, coins: number }
 export type Barrel = { t: number, hp: number, reward: Reward }
 export type Gate = { t: number, left: Reward, right: Reward }
+export type ArchEntry = { t: number, multiply: number }
 export type Level = {
 	number: number,
 	seconds: number,
 	spawns: { Spawn }, -- sorted by time, the boss is last
 	barrels: { Barrel },
 	gates: { Gate },
+	arches: { ArchEntry },
 }
 
 local LevelGen = {}
@@ -101,7 +103,19 @@ function LevelGen.get(number: number): Level
 		table.insert(gates, { t = seconds * share, left = pair[1], right = pair[2] })
 	end
 
-	local level = { number = number, seconds = seconds, spawns = spawns, barrels = barrels, gates = gates }
+	local arches: { ArchEntry } = {}
+	for _, share in Config.Arch.shares do
+		table.insert(arches, { t = seconds * share, multiply = Config.Arch.multiply })
+	end
+
+	local level = {
+		number = number,
+		seconds = seconds,
+		spawns = spawns,
+		barrels = barrels,
+		gates = gates,
+		arches = arches,
+	}
 	cache[number] = level
 	return level
 end

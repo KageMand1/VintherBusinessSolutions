@@ -171,6 +171,21 @@ function Figures.soldier(parent: Instance, isLeader: boolean): Figure
 	return figure
 end
 
+-- Runner in the stream: a small soldier without a gun.
+function Figures.runner(parent: Instance): Figure
+	local figure = meshFigure(parent, "soldier", 1)
+	if figure then
+		return figure
+	end
+	figure = newFigure()
+	for _, side in { -1, 1 } do
+		add(figure, parent, Vector3.new(0.36, 1.1, 0.42), BLUE_DARK, CFrame.new(0, -0.55, 0), CFrame.new(side * 0.23, 1.1, 0), side)
+	end
+	add(figure, parent, Vector3.new(0.95, 1.2, 0.65), BLUE, CFrame.new(0, 1.7, 0))
+	add(figure, parent, Vector3.new(0.8, 0.9, 0.8), BLUE_DARK, CFrame.new(0, 2.75, 0))
+	return figure
+end
+
 local GRIP = Vector3.new(0.05, 1.75, -0.75) -- where the Blender soldier holds the gun
 
 -- One row per weapon tier: body size, muzzle size, body colour.

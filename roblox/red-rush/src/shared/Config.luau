@@ -50,6 +50,27 @@ Config.Horde = {
 	maxAlive = 130,
 }
 
+-- The big moment: an arch slides across the road while the squad sends a stream of runners ahead.
+-- Runners that pass through the arch are multiplied.
+Config.Arch = {
+	holdDepth = 45, -- where the arch stops
+	seconds = 8, -- how long it stays there
+	halfWidth = 3.6,
+	centre = 4,
+	swing = 4.5, -- how far it slides to each side of the centre
+	swingSpeed = 1.1,
+	multiply = 3,
+	shares = { 0.05, 0.45 }, -- when it appears, as a share of the level
+}
+
+Config.Runners = {
+	max = 90,
+	interval = 0.1, -- seconds between runners
+	speed = 32, -- studs per second
+	fan = 5, -- sideways speed of the copies made by the arch
+	power = 0.05, -- damage of one runner, as seconds of fire from the whole squad
+}
+
 Config.Weapons = {
 	{ name = "Pistol", damage = 10, rate = 4, pellets = 1, spread = 0, pierce = 0, cost = 0, color = { 255, 244, 170 } },
 	{ name = "SMG", damage = 9, rate = 7, pellets = 1, spread = 0, pierce = 0, cost = 55, color = { 255, 205, 90 } },
@@ -91,6 +112,17 @@ Config.Upgrades = {
 Config.Chest = {
 	seconds = 10 * 60,
 	gems = 1,
+}
+
+-- One claim per day (UTC). A missed day never resets the row. coins is counted in free chests.
+Config.Daily = {
+	{ coins = 1, gems = 1 },
+	{ coins = 1.5, gems = 1 },
+	{ coins = 2, gems = 2 },
+	{ coins = 2.5, gems = 2 },
+	{ coins = 3, gems = 3 },
+	{ coins = 4, gems = 3 },
+	{ coins = 6, gems = 6 },
 }
 
 -- The look changes every third level.

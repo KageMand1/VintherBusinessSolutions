@@ -56,6 +56,20 @@ section("Economy", function()
 		check(track .. " stops at max", (profile :: any)[track] == max)
 		check(track .. " has no price at max", Economy.price(profile, track) == nil)
 	end
+
+	local day = 86400
+	local daily = Economy.newProfile()
+	local gems = 0
+	for index, reward in Config.Daily do
+		check(`daily {index} is next`, Economy.dailyIndex(daily) == index)
+		check(`daily {index} pays`, Economy.claimDaily(daily, (20000 + index * 2) * day) ~= nil)
+		gems += reward.gems
+		check(`daily {index} only once`, Economy.claimDaily(daily, (20000 + index * 2) * day + day - 1) == nil)
+	end
+	check("daily gems add up", daily.gems == gems and daily.coins > 0)
+	check("daily row starts over", Economy.dailyIndex(daily) == 1)
+	check("daily refuses an earlier day", Economy.claimDaily(daily, 20000 * day) == nil)
+
 	local loadout = Economy.loadout(profile)
 	check("loadout grows", loadout.damage > 1 and loadout.rate > 1 and loadout.income > 1)
 	check("gems between", Economy.gemsBetween(0, 1) == #Config.GemMilestones and Economy.gemsBetween(0.3, 0.3) == 0)
@@ -187,6 +201,30 @@ local function play(levelNumber: number, loadout: Economy.Loadout)
 	end
 	return sim, ok, `{sim.state},{sim.time},{sim.coins},{sim.soldiers},{shots},{trace}`
 end
+
+section("Arch", function()
+	local function most(aim: boolean): (number, number)
+		local loadout = { damage = 1e6, rate = 1, income = 1, soldiers = 5, weapon = 1 }
+		local sim = Sim.new(1, loadout)
+		local runners, copies = 0, 0
+		while sim.state == "running" and sim.time < 20 do
+			Sim.step(sim, Sim.STEP, if aim and sim.arch then sim.arch.x else -11)
+			for _, event in sim.events do
+				if event.kind == "copy" then
+					copies += 1
+				end
+			end
+			table.clear(sim.events)
+			runners = math.max(runners, #sim.runners)
+		end
+		return runners, copies
+	end
+	local aimed, copies = most(true)
+	local missed, none = most(false)
+	check("aiming at the arch multiplies runners", copies > 5 and aimed > missed)
+	check("missing the arch copies nothing", none == 0 and missed > 0)
+	check("runner limit holds", aimed <= Config.Runners.max)
+end)
 
 section("Sim", function()
 	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons }

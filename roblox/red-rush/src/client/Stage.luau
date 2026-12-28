@@ -14,7 +14,15 @@ local Figures = require(script.Parent.Figures)
 
 type Figure = Figures.Figure
 
-type EnemyView = { figure: Figure, kind: string, seen: number, hp: number }
+type EnemyView = {
+	figure: Figure,
+	kind: string,
+	seen: number,
+	hp: number,
+	lost: number, -- damage not yet shown as a number
+	lostFor: number,
+	jolt: number,
+}
 type BarrelView = {
 	parts: { BasePart },
 	offsets: { CFrame },
@@ -53,6 +61,8 @@ type Puff = {
 	life: number,
 	active: boolean,
 }
+-- A coin that jumps out of an enemy and flies to the counter in the top left corner.
+type Coin = { part: Part, from: Vector3, side: number, age: number }
 type Flash = { part: Part, left: number }
 type Scroller = { part: BasePart, offset: CFrame, depth: number }
 
@@ -61,6 +71,9 @@ local ROAD_NEAR, ROAD_FAR = -40, 170
 local ROAD_LENGTH = ROAD_FAR - ROAD_NEAR
 local BULLET_HEIGHT = 1.7 * Config.Squad.scale
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
+local COINS = 30
+local COIN_SECONDS = 0.7
+local KILL_STEPS = { 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000 }
 local FOV = 70
 local IDLE_DEPTH = 17 -- on the home screen the squad stands further up the road, clear of the buttons
 local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
@@ -163,6 +176,31 @@ local function newGate(parent: Instance): GateView
 		table.insert(labels, label)
 	end
 	return { parts = parts, offsets = offsets, guis = guis, labels = labels, seen = 0 }
+end
+
+-- The x3 arch. Part 1 is the glowing middle.
+local function newArch(parent: Instance): any
+	local parts: { BasePart } = {}
+	local offsets: { CFrame } = {}
+	local function add(size: Vector3, position: Vector3, color: Color3, material: Enum.Material?): Part
+		local part = Figures.part(parent, size, color, material)
+		table.insert(parts, part)
+		table.insert(offsets, CFrame.new(position))
+		return part
+	end
+	local half = Config.Arch.halfWidth
+	local blue, gold = Color3.fromRGB(60, 160, 255), Color3.fromRGB(255, 200, 50)
+	add(Vector3.new(half * 2, 6.5, 0.3), Vector3.new(0, 3.25, 0), blue, Enum.Material.Neon).Transparency = 0.5
+	for _, side in { -1, 1 } do
+		add(Vector3.new(1, 8, 1), Vector3.new(side * (half + 0.5), 4, 0), gold)
+		add(Vector3.new(1.5, 0.8, 1.5), Vector3.new(side * (half + 0.5), 8.2, 0), blue)
+	end
+	add(Vector3.new(half * 2 + 2, 1.2, 1.1), Vector3.new(0, 7.1, 0), gold)
+	local anchor = hidden(parent)
+	table.insert(parts, anchor)
+	table.insert(offsets, CFrame.new(0, 3.6, 0))
+	local gui, label = Figures.label(anchor, 8, 5, 0)
+	return { parts = parts, offsets = offsets, gui = gui, label = label }
 end
 
 local function newText(parent: Instance): FloatText
@@ -361,13 +399,51 @@ local function drawSquad(self: any, x: number, depth: number, count: number, dt:
 	self.focusX = x
 end
 
+local function drawRunners(self: any, runners: { Sim.Runner })
+	local pool = self.runnerPool
+	for i, runner in runners do
+		local figure = pool[i]
+		if not figure then
+			figure = Figures.runner(self.folder)
+			pool[i] = figure
+		end
+		local step = self.clock * 16 + i * 1.3
+		local root = CFrame.new(runner.x, math.abs(math.sin(step)) * 0.25, -runner.depth) * CFrame.Angles(-0.2, 0, 0)
+		place(self, figure, root, math.sin(step) * 0.8)
+	end
+	for i = #runners + 1, self.shownRunners do
+		park(self, pool[i].parts)
+	end
+	self.shownRunners = #runners
+end
+
+local function drawArch(self: any, arch: Sim.Arch?)
+	local view = self.arch
+	if arch then
+		if not self.archShown then
+			setText(view.label, "x" .. arch.multiply)
+			setEnabled(view.gui, true)
+		end
+		local pulse = math.sin(self.clock * 8) * 0.12
+		local root = CFrame.new(arch.x, 0, -arch.depth)
+		for i, part in view.parts do
+			push(self, part, root * view.offsets[i])
+		end
+		view.parts[1].Transparency = 0.5 + pulse
+	elseif self.archShown then
+		park(self, view.parts)
+		setEnabled(view.gui, false)
+	end
+	self.archShown = arch ~= nil
+end
+
 local function acquireEnemy(self: any, kind: string): EnemyView
 	local view = table.remove(self.enemyPools[kind])
 	if not view then
 		local figure = Figures.enemy(self.folder, kind, Config.Enemies[kind].scale)
-		view = { figure = figure, kind = kind, seen = 0, hp = -1 }
+		view = { figure = figure, kind = kind, seen = 0, hp = -1, lost = 0, lostFor = 0, jolt = 0 }
 	end
-	view.hp = -1
+	view.hp, view.lost, view.lostFor, view.jolt = -1, 0, 0, 0
 	return view
 end
 
@@ -379,7 +455,7 @@ local function releaseEnemy(self: any, view: EnemyView)
 	table.insert(self.enemyPools[view.kind], view)
 end
 
-local function drawEnemies(self: any, sim: Sim.Sim)
+local function drawEnemies(self: any, sim: Sim.Sim, dt: number)
 	local frame = self.frame
 	local views = self.enemyViews
 	for _, enemy in sim.enemies do
@@ -397,14 +473,26 @@ local function drawEnemies(self: any, sim: Sim.Sim)
 		local wave = math.sin(step)
 		local lean = if enemy.kind == "runner" then 0.32 else 0.1
 		local root = CFrame.new(enemy.x, math.abs(wave) * 0.25 * scale, -enemy.depth)
-			* CFrame.Angles(lean, 0, wave * 0.07)
+			* CFrame.Angles(lean - view.jolt * 1.5, 0, wave * 0.07)
 		place(self, view.figure, root, wave * 0.75)
+		view.jolt = math.max(0, view.jolt - dt)
 
 		local gui, label = view.figure.gui, view.figure.label
 		if gui and label and view.hp ~= enemy.hp then
+			if view.hp > enemy.hp then
+				view.lost += view.hp - enemy.hp
+				view.jolt = 0.08
+			end
 			view.hp = enemy.hp
 			setEnabled(gui, enemy.kind == "boss" or enemy.hp < enemy.maxHp)
 			setText(label, Format.short(math.max(1, math.ceil(enemy.hp))))
+		end
+		-- The boss shows how much it is losing, a few times per second.
+		view.lostFor += dt
+		if enemy.kind == "boss" and view.lost > 0 and view.lostFor > 0.25 then
+			local spot = Vector3.new(enemy.x + (math.random() - 0.5) * 8, 7 + math.random() * 3, 5 - enemy.depth)
+			self.damageText(spot, "-" .. Format.short(math.ceil(view.lost)))
+			view.lost, view.lostFor = 0, 0
 		end
 	end
 	for enemy, view in views do
@@ -542,6 +630,14 @@ local function showText(
 	setEnabled(item.gui, true)
 end
 
+-- Large text over the squad. A second one shortly after goes above the first.
+local function bigText(self: any, text: string, x: number, color: Color3)
+	local first = self.texts[COIN_TEXTS + 1]
+	local slot = if first.active and first.age < 0.6 then COIN_TEXTS + 2 else COIN_TEXTS + 1
+	local height = if slot == COIN_TEXTS + 1 then 5.5 else 8.5
+	showText(self, slot, text, Vector3.new(x, height, -2), 15, 3, 1.3, color)
+end
+
 local function puff(self: any, position: Vector3, velocity: Vector3, size: number, color: Color3)
 	self.nextPuff = self.nextPuff % #self.puffs + 1
 	local item: Puff = self.puffs[self.nextPuff]
@@ -564,7 +660,42 @@ local function burst(self: any, position: Vector3, count: number, size: number, 
 	end
 end
 
+local function throwCoins(self: any, position: Vector3, count: number)
+	for i = 1, count do
+		self.nextCoin = self.nextCoin % COINS + 1
+		local coin: Coin = self.coins[self.nextCoin]
+		coin.from = position
+		coin.side = if count == 1 then math.random() * 4 - 2 else (i / count - 0.5) * 12
+		coin.age = 0
+	end
+end
+
+-- Coins hop up first and then speed up towards the counter.
+local function updateCoins(self: any, dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local up = math.tan(math.rad(FOV) / 2) * 12
+	local aspect = camera.ViewportSize.X / math.max(1, camera.ViewportSize.Y)
+	local target = (camera.CFrame * CFrame.new(-up * aspect * 0.85, up * 0.8, -12)).Position
+	for _, coin: Coin in self.coins do
+		if coin.age >= COIN_SECONDS then
+			continue
+		end
+		coin.age += dt
+		if coin.age >= COIN_SECONDS then
+			push(self, coin.part, Figures.PARKED)
+			continue
+		end
+		local t = coin.age / COIN_SECONDS
+		local hop = coin.from + Vector3.new(coin.side * math.min(1, t * 3), math.sin(math.min(1, t * 2) * math.pi) * 3, 0)
+		push(self, coin.part, CFrame.new(hop:Lerp(target, t ^ 3)) * CFrame.Angles(0, coin.age * 14, 0))
+	end
+end
+
 local function updateEffects(self: any, dt: number)
+	updateCoins(self, dt)
 	for _, item: FloatText in self.texts do
 		if not item.active then
 			continue
@@ -668,6 +799,15 @@ local function new()
 		gatePool = {} :: { GateView },
 		gateViews = {} :: { [Sim.Gate]: GateView },
 
+		runnerPool = {} :: { Figure },
+		shownRunners = 0,
+		arch = nil :: any,
+		archShown = false,
+		coins = {} :: { Coin },
+		nextCoin = 0,
+		kills = 0,
+		damageText = nil :: any,
+
 		texts = {} :: { FloatText },
 		nextText = 0,
 		puffs = {} :: { Puff },
@@ -684,7 +824,15 @@ local function new()
 		self.enemyPools[kind] = {}
 		for _ = 1, ENEMY_PREWARM[kind] or 1 do
 			local figure = Figures.enemy(folder, kind, Config.Enemies[kind].scale)
-			table.insert(self.enemyPools[kind], { figure = figure, kind = kind, seen = 0, hp = -1 })
+			table.insert(self.enemyPools[kind], {
+				figure = figure,
+				kind = kind,
+				seen = 0,
+				hp = -1,
+				lost = 0,
+				lostFor = 0,
+				jolt = 0,
+			})
 		end
 	end
 	for i = 1, Config.Squad.max do
@@ -706,10 +854,23 @@ local function new()
 	for _ = 1, 2 do
 		table.insert(self.gatePool, newGate(folder))
 	end
+	for i = 1, 50 do
+		self.runnerPool[i] = Figures.runner(folder)
+	end
+	for i = 1, COINS do
+		local part = Figures.part(folder, Vector3.new(0.25, 1.1, 1.1), Color3.fromRGB(255, 205, 40), Enum.Material.Neon)
+		part.Shape = Enum.PartType.Cylinder
+		self.coins[i] = { part = part, from = Vector3.zero, side = 0, age = COIN_SECONDS }
+	end
+	self.arch = newArch(folder)
+	self.damageText = function(position: Vector3, text: string)
+		self.nextText = self.nextText % COIN_TEXTS + 1
+		showText(self, self.nextText, text, position, 10, 3.6, 0.6, Color3.new(1, 1, 1))
+	end
 	for _ = 1, COIN_TEXTS + 2 do
 		table.insert(self.texts, newText(folder))
 	end
-	for _ = 1, 16 do
+	for _ = 1, 24 do
 		local part = Figures.part(folder, Vector3.one, Color3.new(1, 1, 1))
 		part.Shape = Enum.PartType.Ball
 		table.insert(self.puffs, {
@@ -778,7 +939,9 @@ function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
 	end
 
 	drawSquad(self, sim.x, 0, sim.soldiers, dt, sim.state == "running")
-	drawEnemies(self, sim)
+	drawEnemies(self, sim, dt)
+	drawRunners(self, sim.runners)
+	drawArch(self, sim.arch)
 	drawBullets(self, sim.bullets)
 	drawBarrels(self, sim.barrels, dt)
 	drawGates(self, sim.gates)
@@ -846,20 +1009,34 @@ function Stage.event(self: Stage, event: Sim.Event)
 			0.6,
 			Color3.fromRGB(255, 220, 60)
 		)
+		throwCoins(self, center, if scale > 3 then 14 elseif scale > 1.5 then 4 else 1)
+		self.kills += 1
+		if table.find(KILL_STEPS, self.kills) then
+			bigText(self, self.kills .. " KILLS!", 0, Color3.fromRGB(255, 200, 50))
+		end
 	elseif kind == "break" then
 		burst(self, position, 10, 2.4, Color3.fromRGB(255, 180, 70))
 		self.shake = math.max(self.shake, 0.35)
 	elseif kind == "reward" then
-		local first = self.texts[COIN_TEXTS + 1]
-		local slot = if first.active and first.age < 0.6 then COIN_TEXTS + 2 else COIN_TEXTS + 1
-		local height = if slot == COIN_TEXTS + 1 then 5.5 else 8.5
-		local above = Vector3.new(event.x * 0.5, height, -2)
-		showText(self, slot, event.text or "", above, 15, 3, 1.3, Color3.fromRGB(120, 255, 140))
+		bigText(self, event.text or "", event.x * 0.5, Color3.fromRGB(120, 255, 140))
+	elseif kind == "stream" then
+		bigText(self, "AIM AT x" .. event.amount .. "!", 0, Color3.fromRGB(120, 210, 255))
+		self.shake = math.max(self.shake, 0.6)
+	elseif kind == "copy" then
+		puff(self, position, Vector3.new(0, 7, 0), 1.6, Color3.fromRGB(140, 215, 255))
 	elseif kind == "hurt" then
 		self.shake = math.max(self.shake, 0.55)
 		puff(self, position, Vector3.new(0, 6, 0), 2.6, Color3.fromRGB(255, 40, 40))
 	elseif kind == "boss" then
 		self.shake = math.max(self.shake, 1.6)
+	end
+end
+
+-- Confetti over the squad after a win.
+function Stage.celebrate(self: Stage)
+	self.shake = math.max(self.shake, 1.4)
+	for i, color in { Color3.fromRGB(255, 210, 60), Color3.fromRGB(90, 230, 120), Color3.fromRGB(90, 180, 255) } do
+		burst(self, Vector3.new(self.focusX + (i - 2) * 6, 6, -6), 5, 1.2, color)
 	end
 end
 
@@ -901,6 +1078,15 @@ function Stage.clear(self: Stage)
 	end
 	table.clear(self.enemyViews)
 	drawBullets(self, {})
+	drawRunners(self, {})
+	drawArch(self, nil)
+	for _, coin in self.coins do
+		if coin.age < COIN_SECONDS then
+			coin.age = COIN_SECONDS
+			push(self, coin.part, Figures.PARKED)
+		end
+	end
+	self.kills = 0
 	for _, view in self.barrelViews do
 		releaseBarrel(self, view)
 	end

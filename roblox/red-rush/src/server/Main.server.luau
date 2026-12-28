@@ -100,6 +100,11 @@ function actions.chest(_, profile)
 	return true, { coins = coins, gems = gems }
 end
 
+function actions.daily(_, profile)
+	local coins, gems = Economy.claimDaily(profile, os.time())
+	return coins ~= nil, { coins = coins, gems = gems }
+end
+
 local function invoke(player: Player, action: unknown, argument: unknown): Reply
 	local allowed = allow(player)
 	local profile = PlayerData.get(player)

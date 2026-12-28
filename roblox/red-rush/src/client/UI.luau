@@ -17,6 +17,7 @@ export type Callbacks = {
 	play: () -> (),
 	buy: (track: string) -> (),
 	chest: () -> (),
+	daily: () -> (),
 	continue: () -> (),
 }
 
@@ -317,6 +318,107 @@ function UI.new(callbacks: Callbacks): UI
 		end
 	end))
 
+	-- Daily reward: a button under the chest and a panel with the whole row.
+	local dailyText = label({ Position = UDim2.new(0, 4, 1, -28), Size = UDim2.new(1, -8, 0, 24) })
+	local dailyButton = button({ BackgroundColor3 = PURPLE, Size = UDim2.fromOffset(84, 80) }, 18, {
+		label({ Text = "📅", Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 42) }),
+		dailyText,
+	})
+	dailyButton.AnchorPoint = Vector2.new(1, 0)
+	dailyButton.Position = UDim2.new(1, -2, 0, 168)
+	dailyButton.Parent = home
+
+	local dailyLayer = layer(COLUMN_WIDTH, 5)
+	dailyLayer.Visible = false
+	local dailyBoxes: { { frame: Frame, amount: TextLabel, title: TextLabel } } = {}
+	local claimText = label({ Position = UDim2.fromScale(0.08, 0.16), Size = UDim2.fromScale(0.84, 0.68) })
+	local claimButton = button({ BackgroundColor3 = GREEN }, 18, { claimText })
+	claimButton.Position = UDim2.new(0, 60, 1, -72)
+	claimButton.Size = UDim2.new(1, -120, 0, 58)
+	local closeButton = button({ BackgroundColor3 = RED }, 14, {
+		label({ Text = "X", Position = UDim2.fromScale(0.2, 0.15), Size = UDim2.fromScale(0.6, 0.7) }),
+	})
+	closeButton.AnchorPoint = Vector2.new(1, 0)
+	closeButton.Position = UDim2.new(1, -8, 0, 8)
+	closeButton.Size = UDim2.fromOffset(44, 44)
+	local dailyPanel = box({
+		BackgroundColor3 = BLUE,
+		BackgroundTransparency = 0,
+		Active = true,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(350, 370),
+		Parent = dailyLayer,
+	}, {
+		corner(24),
+		outline(5),
+		label({ Text = "DAILY REWARD", Position = UDim2.fromOffset(20, 12), Size = UDim2.new(1, -80, 0, 38) }),
+		claimButton,
+		closeButton,
+	})
+	for index in Config.Daily do
+		local last = index == #Config.Daily
+		local column, line = (index - 1) % 4, (index - 1) // 4
+		local title = label({
+			Text = "DAY " .. index,
+			Position = UDim2.fromOffset(4, 5),
+			Size = UDim2.new(1, -8, 0, 20),
+		})
+		local amount = label({ Position = UDim2.fromOffset(4, 30), Size = UDim2.new(1, -8, 1, -38) })
+		local frame = box({
+			BackgroundColor3 = INK,
+			BackgroundTransparency = 0,
+			Position = UDim2.fromOffset(14 + column * 82, 62 + line * 112),
+			Size = UDim2.fromOffset(if last then 158 else 76, 104),
+			Parent = dailyPanel,
+		}, { corner(12), outline(2), title, amount })
+		dailyBoxes[index] = { frame = frame, amount = amount, title = title }
+	end
+
+	local function dailyReady(): boolean
+		return profile ~= nil and Economy.dailyReady(profile, os.time() + clockOffset)
+	end
+
+	local function updateDaily()
+		if not profile then
+			return
+		end
+		local ready = dailyReady()
+		local index = Economy.dailyIndex(profile)
+		dailyText.Text = if ready then "READY!" else "DAILY"
+		dailyButton.BackgroundColor3 = if ready then PURPLE else GREY
+		claimText.Text = if ready then "CLAIM" else "SEE YOU TOMORROW"
+		claimButton.BackgroundColor3 = if ready then GREEN else GREY
+		for i, entry in dailyBoxes do
+			local coins, gems = Economy.dailyReward(profile, i)
+			-- After the last day is claimed the whole row counts as done until tomorrow.
+			local done = i < index or (index == 1 and not ready and profile.dailyCount > 0)
+			entry.amount.Text = if done then "✅" else `💰 {Format.short(coins)}\n💎 {gems}`
+			entry.frame.BackgroundColor3 = if done then GREY elseif i == index and ready then PURPLE else INK
+		end
+	end
+
+	dailyButton.Activated:Connect(guard(function()
+		if profile then
+			updateDaily()
+			dailyLayer.Visible = true
+			dim.Visible = true
+			home.Visible = false
+		end
+	end))
+	local function closeDaily()
+		dailyLayer.Visible = false
+		dim.Visible = false
+		home.Visible = true
+	end
+	closeButton.Activated:Connect(closeDaily)
+	claimButton.Activated:Connect(guard(function()
+		if dailyReady() then
+			callbacks.daily()
+		end
+		closeDaily()
+	end))
+
 	local playButton = button({ BackgroundColor3 = GREEN }, 24, {
 		label({ Text = "PLAY", Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.76) }),
 	})
@@ -404,6 +506,9 @@ function UI.new(callbacks: Callbacks): UI
 	local runCoinsPill, runCoins = pill({}, "💰")
 	local runSoldiersPill, runSoldiers = pill({ Position = UDim2.fromOffset(0, 42) }, "👥")
 	runCoinsPill.Parent = hud
+	local coinJump: UIScale = make("UIScale", {})
+	coinJump.Parent = runCoinsPill
+	local lastJump = 0
 	runSoldiersPill.Parent = hud
 	local runLevel = label({
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -523,6 +628,7 @@ function UI.new(callbacks: Callbacks): UI
 	local countTween: Tween? = nil
 
 	local function show(screen: Frame)
+		dailyLayer.Visible = false
 		home.Visible = screen == home
 		hud.Visible = screen == hud
 		resultLayer.Visible = screen == resultLayer
@@ -566,6 +672,7 @@ function UI.new(callbacks: Callbacks): UI
 			card.badge.Visible = affordable
 		end
 		updateChest()
+		updateDaily()
 	end
 
 	function ui.showHome(_self: UI)
@@ -606,6 +713,12 @@ function UI.new(callbacks: Callbacks): UI
 		if wholeCoins ~= shownCoins then
 			shownCoins = wholeCoins
 			runCoins.Text = Format.short(wholeCoins)
+			-- The counter jumps a little when coins land, at most a few times per second.
+			if wholeCoins > 0 and os.clock() - lastJump > 0.15 then
+				lastJump = os.clock()
+				coinJump.Scale = 1.15
+				TweenService:Create(coinJump, TweenInfo.new(0.14), { Scale = 1 }):Play()
+			end
 		end
 		if soldiers ~= shownSoldiers then
 			shownSoldiers = soldiers
@@ -671,6 +784,7 @@ function UI.new(callbacks: Callbacks): UI
 
 	function ui.tick(_self: UI)
 		updateChest()
+		updateDaily()
 	end
 
 	function ui.toast(_self: UI, text: string)

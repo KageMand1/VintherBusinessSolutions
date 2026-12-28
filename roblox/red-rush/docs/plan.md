@@ -11,7 +11,7 @@ Jeg har kun set stillbilleder, så lyd og tempo er gæt.
 
 ## b) Det har vores spil allerede (ifølge koden)
 
-Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig skydning), op til 40 soldater, 6 våben, 4 opgraderinger, boss til sidst, 4 slags omgivelser, ædelsten ved 25, 50, 75 og 100 %, gratis kiste hvert 10. minut og serverkontrol mod snyd.
+Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig skydning), op til 40 soldater, 6 våben, 4 opgraderinger, boss til sidst, 4 slags omgivelser, ædelsten ved 25, 50, 75 og 100 %, gratis kiste hvert 10. minut, daglig belønning, x3-port med strømme af soldater og serverkontrol mod snyd.
 
 ## c) Køreplan
 
@@ -19,10 +19,10 @@ Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig 
 | Opgave | Hvorfor kommer spillere igen? | Sværhed |
 |---|---|---|
 | Test på telefon og gør første bane let | En tidlig sejr giver lyst til mere | lille |
-| Mere "juice": mønter, lyd, tal, rystelser | Hver træffer føles god | lille |
+| ✅ Mere "juice": mønter, lyd, tal, rystelser | Hver træffer føles god | lille |
 | Mål tallene i afsnit f | Vi ser, hvor folk stopper | lille |
-| Daglig belønning og tydelig næste opgradering | Der er et mål i morgen | lille |
-| x3-porte med strømme af soldater | Det store øjeblik fra reklamen | mellem |
+| ✅ Daglig belønning (tydelig næste opgradering mangler) | Der er et mål i morgen | lille |
+| ✅ x3-porte med strømme af soldater | Det store øjeblik fra reklamen | mellem |
 
 ### Næste måned
 | Opgave | Hvorfor | Sværhed |

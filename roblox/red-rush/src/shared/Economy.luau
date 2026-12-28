@@ -10,6 +10,8 @@ export type Profile = {
 	best: number, -- best progress on the current level, 0 to 1
 	runs: number,
 	chestAt: number, -- unix time when the free chest is ready
+	dailyDay: number, -- the last day (days since 1970, UTC) the daily reward was claimed
+	dailyCount: number, -- how many daily rewards have been claimed
 	damage: number,
 	rate: number,
 	income: number,
@@ -37,6 +39,8 @@ function Economy.newProfile(): Profile
 		best = 0,
 		runs = 0,
 		chestAt = 0,
+		dailyDay = 0,
+		dailyCount = 0,
 		damage = 1,
 		rate = 1,
 		income = 1,
@@ -94,6 +98,33 @@ end
 
 function Economy.chestCoins(profile: Profile): number
 	return math.floor(60 * Economy.levelCoinValue(profile.level) * Economy.loadout(profile).income)
+end
+
+function Economy.dailyReady(profile: Profile, now: number): boolean
+	return now // 86400 > profile.dailyDay
+end
+
+-- Which box in the row of daily rewards is next.
+function Economy.dailyIndex(profile: Profile): number
+	return math.floor(profile.dailyCount) % #Config.Daily + 1
+end
+
+function Economy.dailyReward(profile: Profile, index: number): (number, number)
+	local reward = Config.Daily[index]
+	return math.floor(reward.coins * Economy.chestCoins(profile)), reward.gems
+end
+
+-- Pays today's reward. Returns nil when it has already been claimed.
+function Economy.claimDaily(profile: Profile, now: number): (number?, number?)
+	if not Economy.dailyReady(profile, now) then
+		return nil, nil
+	end
+	local coins, gems = Economy.dailyReward(profile, Economy.dailyIndex(profile))
+	profile.coins += coins
+	profile.gems += gems
+	profile.dailyDay = now // 86400
+	profile.dailyCount += 1
+	return coins, gems
 end
 
 -- How many gem milestones lie between two progress values.
