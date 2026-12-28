@@ -93,7 +93,7 @@ local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of t
 local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
 -- How steeply the camera looks down on the base. A tall screen has room for more of the ground.
 local BASE_ANGLE, BASE_ANGLE_TALL = math.rad(38), math.rad(49)
-local BASE_LIFT = math.rad(9) -- keeps the base above the cards at the bottom of the screen
+local BASE_LIFT, BASE_LIFT_TALL = math.rad(9), math.rad(4) -- keeps the base above the cards at the bottom of the screen
 local ENEMY_PREWARM: { [string]: number } = { grunt = 190, runner = 40, brute = 14, boss = 2 }
 local STRIDE: { [string]: number } = { grunt = 11, runner = 16, brute = 7.5, boss = 5 }
 
@@ -1347,7 +1347,7 @@ function Stage.updateCamera(self: Stage, dt: number)
 			self.shake *= math.exp(-9 * dt)
 			eye += Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * self.shake
 		end
-		camera.CFrame = CFrame.new(eye) * CFrame.Angles(-angle - BASE_LIFT, 0, 0)
+		camera.CFrame = CFrame.new(eye) * CFrame.Angles(-angle - (if aspect < 1 then BASE_LIFT_TALL else BASE_LIFT), 0, 0)
 		return
 	end
 	local needed = (ROAD.halfWidth + 1.5) / tanHorizontal / math.cos(SQUAD_ANGLE)

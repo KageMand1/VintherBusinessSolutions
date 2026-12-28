@@ -410,6 +410,9 @@ function UI.new(callbacks: Callbacks): UI
 		Visible = false,
 	}, { corner(16), toastText })
 	toastBox.Parent = toastLayer
+	arrange(function()
+		toastBox.Position = UDim2.new(0.5, 0, 0, if wide then 148 else 256)
+	end)
 	local toastFade: Tween = TweenService:Create(
 		toastBox,
 		TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.4),
@@ -800,16 +803,17 @@ function UI.new(callbacks: Callbacks): UI
 	collectButton.Parent = baseLayer
 	collectButton.Activated:Connect(guard(callbacks.collect))
 
-	type Plot = { button: TextButton, title: TextLabel, effect: TextLabel, price: TextLabel, coin: GuiObject, chip: Frame }
+	type Plot = { button: TextButton, title: TextLabel, effect: TextLabel, price: TextLabel, coin: GuiObject, chip: Frame, max: TextLabel }
 	local plots: { [string]: Plot } = {}
 	for index, name in Config.Base.order do
 		local style = BUILDINGS[name]
 		local title = label({ TextXAlignment = Enum.TextXAlignment.Left })
+		local max = label({ Text = "MAX", Position = UDim2.fromOffset(4, 3), Size = UDim2.new(1, -8, 1, -6), Visible = false })
 		local effect = label({ TextXAlignment = Enum.TextXAlignment.Left })
 		local price = label({})
 		local coin = Icons.new("coin", UDim2.new(), UDim2.new())
 		local icon = Icons.new(style.icon, UDim2.new(), UDim2.new())
-		local chip = box({ BackgroundColor3 = GREY, BackgroundTransparency = 0 }, { corner(8), outline(2), coin, price })
+		local chip = box({ BackgroundColor3 = GREY, BackgroundTransparency = 0 }, { corner(8), outline(2), coin, price, max })
 		local plotButton = button({ BackgroundColor3 = BLUE }, 14, { icon, title, effect, chip })
 		arrange(function()
 			if wide then -- one row, so more of the base can be seen
@@ -844,7 +848,7 @@ function UI.new(callbacks: Callbacks): UI
 				toast("Not enough coins")
 			end
 		end))
-		plots[name] = { button = plotButton, title = title, effect = effect, price = price, coin = coin, chip = chip }
+		plots[name] = { button = plotButton, title = title, effect = effect, price = price, coin = coin, chip = chip, max = max }
 	end
 
 	local function updateMine()
@@ -881,7 +885,9 @@ function UI.new(callbacks: Callbacks): UI
 			plot.title.Text = if owned > 0 then `{style.title} {owned}` else style.title
 			plot.effect.Text = if owned > 0 then style.effect(profile) else style.pitch
 			plot.coin.Visible = cost ~= nil
-			plot.price.Text = if cost then Format.short(cost) else "MAX"
+			plot.price.Visible = cost ~= nil
+			plot.max.Visible = cost == nil
+			plot.price.Text = if cost then Format.short(cost) else ""
 			plot.chip.BackgroundColor3 = if not cost
 				then GOLD
 				elseif Economy.canBuild(profile, name) then GREEN
