@@ -12,6 +12,7 @@ local Config = require(Shared.Config)
 local Economy = require(Shared.Economy)
 local Rewards = require(Shared.Rewards)
 local Format = require(Shared.Format)
+local Icons = require(script.Parent.Icons)
 local LevelGen = require(Shared.LevelGen)
 
 export type Callbacks = {
@@ -46,7 +47,9 @@ export type UI = {
 type Card = {
 	level: TextLabel,
 	info: TextLabel,
+	icon: GuiObject,
 	price: TextLabel,
+	priceIcon: GuiObject,
 	chip: Frame,
 	badge: Frame,
 }
@@ -65,13 +68,13 @@ local BLUE = Color3.fromRGB(52, 142, 255)
 local PURPLE = Color3.fromRGB(168, 96, 255)
 local RED = Color3.fromRGB(245, 62, 70)
 
-local CURRENCY_ICONS: { [string]: string } = { coins = "💰", gems = "💎" }
+local CURRENCY_ICONS: { [string]: string } = { coins = "coin", gems = "gem" }
 local TRACKS: { [string]: { icon: string, title: string } } = {
-	weapon = { icon = "🔫", title = "GUN" },
-	damage = { icon = "💥", title = "DAMAGE" },
-	rate = { icon = "⚡", title = "FIRE RATE" },
-	income = { icon = "💰", title = "INCOME" },
-	soldiers = { icon = "👥", title = "SOLDIERS" },
+	weapon = { icon = "gun1", title = "GUN" },
+	damage = { icon = "damage", title = "DAMAGE" },
+	rate = { icon = "rate", title = "FIRE RATE" },
+	income = { icon = "income", title = "INCOME" },
+	soldiers = { icon = "soldiers", title = "SOLDIERS" },
 }
 
 local function make(className: string, props: { [string]: any }, children: { Instance }?): any
@@ -119,6 +122,20 @@ local function label(props: { [string]: any }): TextLabel
 	return text
 end
 
+-- Light at the top and a dark edge at the bottom, so flat boxes look like thick toy buttons.
+local function thick(lip: number): UIGradient
+	local shade = Color3.fromRGB(150, 150, 165)
+	return make("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, WHITE),
+			ColorSequenceKeypoint.new(1 - lip - 0.01, Color3.fromRGB(222, 222, 232)),
+			ColorSequenceKeypoint.new(1 - lip, shade),
+			ColorSequenceKeypoint.new(1, shade),
+		}),
+	})
+end
+
 -- A rounded button that shrinks while pressed. Content goes inside as children.
 local function button(props: { [string]: any }, radius: number, children: { Instance }): TextButton
 	local press: UIScale = make("UIScale", {})
@@ -127,7 +144,7 @@ local function button(props: { [string]: any }, radius: number, children: { Inst
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
-	}, { corner(radius), outline(3), press })
+	}, { corner(radius), outline(4), thick(0.09), press })
 	for key, value in props do
 		(result :: any)[key] = value
 	end
@@ -154,10 +171,10 @@ end
 
 -- A dark pill with an icon and a number. Returns the pill and the number label.
 local function pill(props: { [string]: any }, icon: string): (Frame, TextLabel)
-	local value = label({ Position = UDim2.fromOffset(38, 4), Size = UDim2.new(1, -46, 1, -8) })
-	local frame = box({ BackgroundColor3 = INK, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(120, 36) }, {
-		corner(18),
-		label({ Text = icon, Position = UDim2.fromOffset(8, 5), Size = UDim2.fromOffset(26, 26) }),
+	local value = label({ Position = UDim2.fromOffset(40, 4), Size = UDim2.new(1, -48, 1, -8) })
+	local frame = box({ BackgroundColor3 = INK, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(116, 34) }, {
+		corner(17),
+		Icons.new(icon, UDim2.fromOffset(-5, -5), UDim2.fromOffset(44, 44)),
 		value,
 	})
 	for key, property in props do
@@ -264,18 +281,28 @@ function UI.new(callbacks: Callbacks): UI
 	---------------------------------------------------------------------------
 	-- Home
 
-	local coinsPill, coinsText = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -128, 0, 0) }, "💰")
-	local gemsPill, gemsText = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, "💎")
+	local coinsPill, coinsText = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -128, 0, 0) }, "coin")
+	local gemsPill, gemsText = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, "gem")
 	coinsPill.Parent = home
 	gemsPill.Parent = home
 
-	label({
+	local logo = label({
 		Text = Config.Title,
-		TextColor3 = RED,
-		Position = UDim2.fromOffset(0, 40),
-		Size = UDim2.new(1, 0, 0, 58),
+		Position = UDim2.fromOffset(4, 40),
+		Size = UDim2.new(1, -8, 0, 58),
+		Rotation = -2,
 		Parent = home,
 	})
+	local titleStroke = logo:FindFirstChildOfClass("UIStroke") :: UIStroke
+	titleStroke.Thickness = 5
+	make("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 250, 190)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 214, 40)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 110, 30)),
+		}),
+	}).Parent = logo
 	local levelText = label({ Position = UDim2.fromOffset(0, 100), Size = UDim2.new(1, 0, 0, 28), Parent = home })
 	local bestFill = box({ BackgroundColor3 = GOLD, BackgroundTransparency = 0 }, { corner(9) })
 	local bestText = label({ Size = UDim2.fromScale(1, 1), ZIndex = 2 })
@@ -290,7 +317,7 @@ function UI.new(callbacks: Callbacks): UI
 
 	local chestText = label({ Position = UDim2.new(0, 4, 1, -28), Size = UDim2.new(1, -8, 0, 24) })
 	local chestButton = button({ BackgroundColor3 = PURPLE, Size = UDim2.fromOffset(84, 80) }, 18, {
-		label({ Text = "🎁", Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 42) }),
+		Icons.new("chest", UDim2.fromOffset(12, -8), UDim2.fromOffset(60, 60)),
 		chestText,
 	})
 	chestButton.Position = UDim2.fromOffset(2, 168)
@@ -324,7 +351,7 @@ function UI.new(callbacks: Callbacks): UI
 	-- Daily reward: a button under the chest and a panel with the whole row.
 	local dailyText = label({ Position = UDim2.new(0, 4, 1, -28), Size = UDim2.new(1, -8, 0, 24) })
 	local dailyButton = button({ BackgroundColor3 = PURPLE, Size = UDim2.fromOffset(84, 80) }, 18, {
-		label({ Text = "📅", Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 42) }),
+		Icons.new("calendar", UDim2.fromOffset(14, -6), UDim2.fromOffset(56, 56)),
 		dailyText,
 	})
 	dailyButton.AnchorPoint = Vector2.new(1, 0)
@@ -333,13 +360,13 @@ function UI.new(callbacks: Callbacks): UI
 
 	local dailyLayer = layer(COLUMN_WIDTH, 5)
 	dailyLayer.Visible = false
-	local dailyBoxes: { { frame: Frame, amount: TextLabel, title: TextLabel } } = {}
+	local dailyBoxes: { { frame: Frame, coins: TextLabel, gems: TextLabel, items: Frame, done: GuiObject } } = {}
 	local claimText = label({ Position = UDim2.fromScale(0.08, 0.16), Size = UDim2.fromScale(0.84, 0.68) })
 	local claimButton = button({ BackgroundColor3 = GREEN }, 18, { claimText })
 	claimButton.Position = UDim2.new(0, 60, 1, -72)
 	claimButton.Size = UDim2.new(1, -120, 0, 58)
 	local closeButton = button({ BackgroundColor3 = RED }, 14, {
-		label({ Text = "X", Position = UDim2.fromScale(0.2, 0.15), Size = UDim2.fromScale(0.6, 0.7) }),
+		Icons.new("cross", UDim2.fromScale(0.16, 0.12), UDim2.fromScale(0.68, 0.68)),
 	})
 	closeButton.AnchorPoint = Vector2.new(1, 0)
 	closeButton.Position = UDim2.new(1, -8, 0, 8)
@@ -367,15 +394,24 @@ function UI.new(callbacks: Callbacks): UI
 			Position = UDim2.fromOffset(4, 5),
 			Size = UDim2.new(1, -8, 0, 20),
 		})
-		local amount = label({ Position = UDim2.fromOffset(4, 30), Size = UDim2.new(1, -8, 1, -38) })
+		local left = if last then 32 else 0
+		local coins = label({ Position = UDim2.fromOffset(left + 30, 6), Size = UDim2.fromOffset(42, 24) })
+		local gems = label({ Position = UDim2.fromOffset(left + 30, 40), Size = UDim2.fromOffset(42, 24) })
+		local items = box({ Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 1, -28) }, {
+			Icons.new("coin", UDim2.fromOffset(left + 2, 4), UDim2.fromOffset(28, 28)),
+			Icons.new("gem", UDim2.fromOffset(left + 2, 38), UDim2.fromOffset(28, 28)),
+			coins,
+			gems,
+		})
+		local done = Icons.new("check", UDim2.new(0.5, -28, 0, 36), UDim2.fromOffset(56, 56))
 		local frame = box({
 			BackgroundColor3 = INK,
 			BackgroundTransparency = 0,
 			Position = UDim2.fromOffset(14 + column * 82, 62 + line * 112),
 			Size = UDim2.fromOffset(if last then 158 else 76, 104),
 			Parent = dailyPanel,
-		}, { corner(12), outline(2), title, amount })
-		dailyBoxes[index] = { frame = frame, amount = amount, title = title }
+		}, { corner(12), outline(3), title, items, done })
+		dailyBoxes[index] = { frame = frame, coins = coins, gems = gems, items = items, done = done }
 	end
 
 	local function dailyReady(): boolean
@@ -396,7 +432,10 @@ function UI.new(callbacks: Callbacks): UI
 			local coins, gems = Economy.dailyReward(profile, i)
 			-- After the last day is claimed the whole row counts as done until tomorrow.
 			local done = i < index or (index == 1 and not ready and profile.dailyCount > 0)
-			entry.amount.Text = if done then "✅" else `💰 {Format.short(coins)}\n💎 {gems}`
+			entry.coins.Text = Format.short(coins)
+			entry.gems.Text = tostring(gems)
+			entry.items.Visible = not done
+			entry.done.Visible = done
 			entry.frame.BackgroundColor3 = if done then GREY elseif i == index and ready then PURPLE else INK
 		end
 	end
@@ -428,7 +467,7 @@ function UI.new(callbacks: Callbacks): UI
 	local pulse: UIScale = make("UIScale", {})
 	local playHolder = box({
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -148),
+		Position = UDim2.new(0.5, 0, 1, -166),
 		Size = UDim2.fromOffset(240, 84),
 		Parent = home,
 	}, { pulse })
@@ -443,7 +482,7 @@ function UI.new(callbacks: Callbacks): UI
 	local cardRow = box({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -2),
-		Size = UDim2.new(1, 0, 0, 132),
+		Size = UDim2.new(1, 0, 0, 142),
 		Parent = home,
 	}, {
 		make("UIListLayout", {
@@ -464,15 +503,17 @@ function UI.new(callbacks: Callbacks): UI
 				Size = UDim2.new(1, -6, 0, height),
 			})
 		end
-		local level = line(52, 16, "")
-		local info = line(69, 27, "")
-		local price = label({ Position = UDim2.fromOffset(2, 3), Size = UDim2.new(1, -4, 1, -6) })
+		local level = line(54, 15, "")
+		local info = line(70, 24, "")
+		local price = label({ Position = UDim2.fromOffset(24, 4), Size = UDim2.new(1, -27, 1, -8) })
+		local priceIcon = Icons.new("coin", UDim2.fromOffset(1, 3), UDim2.fromOffset(22, 22))
+		local icon = Icons.new(style.icon, UDim2.new(0.5, -25, 0, -14), UDim2.fromOffset(50, 50))
 		local chip = box({
 			BackgroundColor3 = GREY,
 			BackgroundTransparency = 0,
-			Position = UDim2.new(0, 4, 1, -32),
-			Size = UDim2.new(1, -8, 0, 28),
-		}, { corner(9), price })
+			Position = UDim2.new(0, 5, 1, -46),
+			Size = UDim2.new(1, -10, 0, 28),
+		}, { corner(9), priceIcon, price })
 		local badge = box({
 			BackgroundColor3 = RED,
 			BackgroundTransparency = 0,
@@ -486,7 +527,7 @@ function UI.new(callbacks: Callbacks): UI
 			BackgroundColor3 = BLUE,
 			LayoutOrder = order,
 			Size = UDim2.new(1 / #Economy.Tracks, -4, 1, 0),
-		}, 12, { line(4, 30, style.icon), line(35, 16, style.title), level, info, chip, badge })
+		}, 12, { icon, line(37, 16, style.title), level, info, chip, badge })
 		card.Parent = cardRow
 		card.Activated:Connect(guard(function()
 			if not profile then
@@ -499,15 +540,20 @@ function UI.new(callbacks: Callbacks): UI
 				toast("Not enough " .. currency)
 			end
 		end))
-		cards[track] = { level = level, info = info, price = price, chip = chip, badge = badge }
+		cards[track] = {
+			level = level,
+			info = info,
+			icon = icon,
+			price = price,
+			priceIcon = priceIcon, chip = chip, badge = badge }
 	end
 
 	---------------------------------------------------------------------------
 	-- Run HUD
 
 	hud.Visible = false
-	local runCoinsPill, runCoins = pill({}, "💰")
-	local runSoldiersPill, runSoldiers = pill({ Position = UDim2.fromOffset(0, 42) }, "👥")
+	local runCoinsPill, runCoins = pill({ Position = UDim2.fromOffset(6, 2) }, "coin")
+	local runSoldiersPill, runSoldiers = pill({ Position = UDim2.fromOffset(6, 46) }, "soldiers")
 	runCoinsPill.Parent = hud
 	local coinJump: UIScale = make("UIScale", {})
 	coinJump.Parent = runCoinsPill
@@ -515,7 +561,7 @@ function UI.new(callbacks: Callbacks): UI
 	runSoldiersPill.Parent = hud
 	local runLevel = label({
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0),
+		Position = UDim2.new(0.5, 14, 0, 4),
 		Size = UDim2.fromOffset(120, 28),
 		Parent = hud,
 	})
@@ -552,16 +598,14 @@ function UI.new(callbacks: Callbacks): UI
 		Parent = hud,
 	}, { corner(8), outline(2), progressFill, bestLine })
 	bestLine.Position = UDim2.fromScale(1, 1)
-	local gemMarks: { TextLabel } = {}
+	Icons.new("skull", UDim2.fromOffset(-10, -44), UDim2.fromOffset(36, 36)).Parent = progressBar
+	local gemMarks: { GuiObject } = {}
 	for i, milestone in Config.GemMilestones do
-		gemMarks[i] = label({
-			Text = "💎",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 1 - milestone),
-			Size = UDim2.fromOffset(22, 22),
-			ZIndex = 3,
-			Parent = progressBar,
-		})
+		local mark = Icons.new("gem", UDim2.fromScale(0.5, 1 - milestone), UDim2.fromOffset(26, 26))
+		mark.AnchorPoint = Vector2.new(0.5, 0.5)
+		mark.ZIndex = 3
+		mark.Parent = progressBar
+		gemMarks[i] = mark
 	end
 
 	local function banner(y: number, width: number, height: number, text: string, color: Color3): TextLabel
@@ -590,15 +634,12 @@ function UI.new(callbacks: Callbacks): UI
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.fromScale(0, 1),
 			Size = UDim2.fromScale(1, 0),
-		}, { corner(18) })
+		}, { corner(18), thick(0.09) })
+		local pickIcon = Icons.new(choice, UDim2.new(0.5, -32, 0, -16), UDim2.fromOffset(64, 64))
+		pickIcon.ZIndex = 2
 		local pickButton = button({ BackgroundColor3 = INK }, 18, {
 			fill,
-			label({
-				Text = if choice == "tower" then "🏹" else "👥",
-				Position = UDim2.fromOffset(0, 6),
-				Size = UDim2.new(1, 0, 0, 36),
-				ZIndex = 2,
-			}),
+			pickIcon,
 			label({
 				Text = if choice == "tower" then "TOWER" else `+{Config.Picks.soldiers} MAN`,
 				Position = UDim2.new(0, 6, 1, -28),
@@ -633,8 +674,15 @@ function UI.new(callbacks: Callbacks): UI
 	local resultProgress = row(70, 30, WHITE)
 	local resultBest = row(102, 26, GOLD)
 	local resultCoins = row(138, 52, GOLD)
+	resultCoins.Position = UDim2.fromOffset(130, 138)
+	resultCoins.Size = UDim2.new(1, -176, 0, 52)
+	local resultCoinIcon = Icons.new("coin", UDim2.fromOffset(66, 132), UDim2.fromOffset(64, 64))
+	local resultBadge = Icons.new("trophy", UDim2.new(0.5, -48, 0, -78), UDim2.fromOffset(96, 96))
 	local resultBonus = row(194, 28, GREEN)
 	local resultGems = row(228, 32, WHITE)
+	resultGems.Position = UDim2.fromOffset(164, 228)
+	resultGems.Size = UDim2.new(1, -224, 0, 32)
+	local resultGemIcon = Icons.new("gem", UDim2.fromOffset(122, 224), UDim2.fromOffset(40, 40))
 	local continueText = label({ Position = UDim2.fromScale(0.08, 0.14), Size = UDim2.fromScale(0.84, 0.72) })
 	local continueButton = button({ BackgroundColor3 = GREEN }, 20, { continueText })
 	continueButton.Position = UDim2.new(0, 24, 1, -96)
@@ -658,12 +706,15 @@ function UI.new(callbacks: Callbacks): UI
 		resultCoins,
 		resultBonus,
 		resultGems,
+		resultGemIcon,
+		resultCoinIcon,
+		resultBadge,
 		continueButton,
 	})
 
 	local counter: NumberValue = make("NumberValue", {})
 	counter.Changed:Connect(function(value)
-		resultCoins.Text = "💰 " .. Format.short(value)
+		resultCoins.Text = Format.short(value)
 	end)
 	local countTween: Tween? = nil
 
@@ -696,6 +747,7 @@ function UI.new(callbacks: Callbacks): UI
 			local affordable = Economy.canBuy(newProfile, track)
 			if track == "weapon" then
 				local nextWeapon = Config.Weapons[owned + 1]
+				Icons.set(card.icon, "gun" .. owned)
 				card.level.Text = Config.Weapons[owned].name
 				card.info.Text = if nextWeapon then "Next:\n" .. nextWeapon.name else "Best gun!"
 			else
@@ -703,10 +755,13 @@ function UI.new(callbacks: Callbacks): UI
 				card.info.Text = ""
 			end
 			if cost and currency then
-				card.price.Text = CURRENCY_ICONS[currency] .. " " .. Format.short(cost)
+				card.price.Text = Format.short(cost)
+				card.priceIcon.Visible = true
+				Icons.set(card.priceIcon, CURRENCY_ICONS[currency])
 				card.chip.BackgroundColor3 = if affordable then GREEN else GREY
 			else
 				card.price.Text = "MAX"
+				card.priceIcon.Visible = false
 				card.chip.BackgroundColor3 = GOLD
 			end
 			card.badge.Visible = affordable
@@ -779,7 +834,7 @@ function UI.new(callbacks: Callbacks): UI
 			bestLine.Position = UDim2.fromScale(1, 1 - best)
 			-- Gems already collected on this level are faded.
 			for i, mark in gemMarks do
-				mark.TextTransparency = if best >= Config.GemMilestones[i] then 0.7 else 0
+				Icons.fade(mark, if best >= Config.GemMilestones[i] then 0.7 else 0)
 			end
 		end
 		local seconds = math.ceil(rapidLeft)
@@ -828,14 +883,16 @@ function UI.new(callbacks: Callbacks): UI
 		resultProgress.Text = math.floor(result.progress * 100) .. "% of the way"
 		resultBest.Text = if result.newBest and not result.won then "NEW BEST!" else ""
 		resultBonus.Text = if result.bonus > 0 then "+" .. Format.short(result.bonus) .. " win bonus" else ""
-		resultGems.Text = if result.gems > 0 then "+" .. result.gems .. " 💎" else ""
+		resultGems.Text = if result.gems > 0 then "+" .. result.gems else ""
+		resultGemIcon.Visible = result.gems > 0
+		Icons.set(resultBadge, if result.won then "trophy" else "skull")
 		continueText.Text = if result.won then "NEXT LEVEL" else "UPGRADE"
 
 		if countTween then
 			countTween:Cancel()
 		end
 		counter.Value = 0
-		resultCoins.Text = "💰 0"
+		resultCoins.Text = "0"
 		local tween = TweenService:Create(counter, TweenInfo.new(0.9), { Value = result.coins })
 		countTween = tween
 		tween:Play()
