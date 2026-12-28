@@ -5,6 +5,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
 local ModelData = require(script.Parent.ModelData)
 
 export type Figure = {
@@ -19,6 +21,8 @@ export type Figure = {
 }
 
 local Figures = {}
+
+local SCALE = Config.Squad.scale
 
 Figures.PARKED = CFrame.new(0, -400, 0)
 
@@ -46,13 +50,16 @@ end
 
 local models = ReplicatedStorage:FindFirstChild("Models")
 
+-- Studio's importer turns every model half a turn, so the game turns them back.
+local IMPORT_TURN = CFrame.Angles(0, math.pi, 0)
+
 -- Copies one Blender model, or returns nil when it has not been imported.
--- The vector is where the model's middle sits compared with its origin.
-function Figures.mesh(parent: Instance, name: string, scale: number): (MeshPart?, Vector3)
+-- The CFrame places the part compared with the model's origin.
+function Figures.mesh(parent: Instance, name: string, scale: number): (MeshPart?, CFrame)
 	local source = if models then models:FindFirstChild(name, true) else nil
 	local data = ModelData[name]
 	if not data or not source or not source:IsA("MeshPart") then
-		return nil, Vector3.zero
+		return nil, CFrame.identity
 	end
 	local part = source:Clone()
 	part.Anchored = true
@@ -63,7 +70,7 @@ function Figures.mesh(parent: Instance, name: string, scale: number): (MeshPart?
 	part.Size = data.size * scale
 	part.CFrame = Figures.PARKED
 	part.Parent = parent
-	return part, data.centre * scale
+	return part, CFrame.new(data.centre * scale) * IMPORT_TURN
 end
 
 -- A billboard with one big outlined text, sized in studs so it shrinks with distance.
@@ -118,12 +125,12 @@ end
 local function meshFigure(parent: Instance, name: string, scale: number): Figure?
 	local figure = newFigure()
 	local function insert(meshName: string, pivot: Vector3, swing: number): boolean
-		local part, centre = Figures.mesh(parent, meshName, scale)
+		local part, offset = Figures.mesh(parent, meshName, scale)
 		if not part then
 			return false
 		end
 		table.insert(figure.parts, part)
-		table.insert(figure.offsets, CFrame.new(centre - pivot))
+		table.insert(figure.offsets, CFrame.new(-pivot) * offset)
 		table.insert(figure.pivots, CFrame.new(pivot))
 		table.insert(figure.swings, swing)
 		return true
@@ -140,7 +147,7 @@ end
 
 -- Soldier: faces -Z, about 3.3 studs tall. The last two parts are the gun (see setGun).
 function Figures.soldier(parent: Instance, isLeader: boolean): Figure
-	local model = meshFigure(parent, if isLeader then "leader" else "soldier", 1)
+	local model = meshFigure(parent, if isLeader then "leader" else "soldier", SCALE)
 	if model then
 		model.parts[1].CastShadow = true
 		return model
@@ -156,6 +163,11 @@ function Figures.soldier(parent: Instance, isLeader: boolean): Figure
 	add(figure, parent, Vector3.one, GUN_DARK, CFrame.identity)
 	torso.CastShadow = true
 	helmet.CastShadow = true
+	for i, part in figure.parts do
+		part.Size *= SCALE
+		figure.offsets[i] = CFrame.new(figure.offsets[i].Position * SCALE)
+		figure.pivots[i] = CFrame.new(figure.pivots[i].Position * SCALE)
+	end
 	return figure
 end
 
@@ -174,22 +186,22 @@ local GUNS: { { any } } = {
 -- How far in front of the soldier the muzzle is, for the flash.
 function Figures.muzzle(tier: number): number
 	if models then
-		return 0.3 - ModelData["gun" .. tier].muzzle.Z
+		return (0.3 - ModelData["gun" .. tier].muzzle.Z) * SCALE
 	end
 	local row = GUNS[math.clamp(tier, 1, #GUNS)]
-	return 0.3 + (row[1] :: Vector3).Z + (row[2] :: Vector3).Z
+	return (0.3 + (row[1] :: Vector3).Z + (row[2] :: Vector3).Z) * SCALE
 end
 
 function Figures.setGun(figure: Figure, tier: number, glow: Color3)
 	if #figure.parts <= 4 then -- a Blender figure: body, two legs and one gun
-		local gun, centre = Figures.mesh(figure.parts[1].Parent :: Instance, "gun" .. tier, 1)
+		local gun, offset = Figures.mesh(figure.parts[1].Parent :: Instance, "gun" .. tier, SCALE)
 		if gun then
 			if figure.gun then
 				figure.gun:Destroy()
 			end
 			figure.gun = gun
 			figure.parts[4] = gun
-			figure.offsets[4] = CFrame.new(centre + GRIP)
+			figure.offsets[4] = CFrame.new(GRIP * SCALE) * offset
 			figure.pivots[4] = CFrame.identity
 			figure.swings[4] = 0
 		end
@@ -199,13 +211,13 @@ function Figures.setGun(figure: Figure, tier: number, glow: Color3)
 	local bodySize, tipSize = row[1] :: Vector3, row[2] :: Vector3
 	local last = #figure.parts
 	local body, tip = figure.parts[last - 1], figure.parts[last]
-	body.Size = bodySize
+	body.Size = bodySize * SCALE
 	body.Color = row[3] :: Color3
-	tip.Size = tipSize
+	tip.Size = tipSize * SCALE
 	tip.Color = glow
 	tip.Material = if tier >= 4 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	figure.offsets[last - 1] = CFrame.new(0.38, 1.7, -0.3 - bodySize.Z / 2)
-	figure.offsets[last] = CFrame.new(0.38, 1.7, -0.3 - bodySize.Z - tipSize.Z / 2)
+	figure.offsets[last - 1] = CFrame.new(Vector3.new(0.38, 1.7, -0.3 - bodySize.Z / 2) * SCALE)
+	figure.offsets[last] = CFrame.new(Vector3.new(0.38, 1.7, -0.3 - bodySize.Z - tipSize.Z / 2) * SCALE)
 end
 
 -- Red horde figures face +Z. Measurements are for scale 1.

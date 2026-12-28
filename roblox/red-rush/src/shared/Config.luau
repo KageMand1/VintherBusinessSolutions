@@ -37,7 +37,8 @@ Config.Road = {
 Config.Squad = {
 	max = 40,
 	moveSpeed = 48,
-	spacing = 1.15,
+	spacing = 1.3,
+	scale = 1.35, -- visual size of a soldier
 	bulletSpeed = 130,
 	bulletsPerVolley = 10, -- larger squads fire stronger bullets instead of more
 }
@@ -59,9 +60,9 @@ Config.Weapons = {
 } :: { Weapon }
 
 Config.Enemies = {
-	grunt = { hp = 0.6, speed = 15, radius = 1, scale = 1, coins = 0.65, bite = 1 },
-	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 0.85, coins = 0.65, bite = 1 },
-	brute = { hp = 13, speed = 12, radius = 2, scale = 1.9, coins = 8, bite = 4 },
+	grunt = { hp = 0.6, speed = 15, radius = 1, scale = 1.35, coins = 0.65, bite = 1 },
+	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 1.2, coins = 0.65, bite = 1 },
+	brute = { hp = 13, speed = 12, radius = 2, scale = 2.3, coins = 8, bite = 4 },
 	boss = { hp = 110, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
 } :: { [string]: EnemyKind }
 

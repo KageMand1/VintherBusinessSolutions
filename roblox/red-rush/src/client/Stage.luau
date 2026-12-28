@@ -59,7 +59,7 @@ type Scroller = { part: BasePart, offset: CFrame, depth: number }
 local ROAD = Config.Road
 local ROAD_NEAR, ROAD_FAR = -40, 170
 local ROAD_LENGTH = ROAD_FAR - ROAD_NEAR
-local BULLET_HEIGHT = 1.7
+local BULLET_HEIGHT = 1.7 * Config.Squad.scale
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
 local FOV = 70
 local IDLE_DEPTH = 17 -- on the home screen the squad stands further up the road, clear of the buttons
@@ -103,10 +103,10 @@ local function newBarrel(parent: Instance): BarrelView
 		table.insert(parts, part)
 		table.insert(offsets, CFrame.new(0, y, 0) * upright)
 	end
-	local crate, centre = Figures.mesh(parent, "crate", 1)
+	local crate, offset = Figures.mesh(parent, "crate", 1)
 	if crate then
 		table.insert(parts, crate)
-		table.insert(offsets, CFrame.new(centre))
+		table.insert(offsets, offset)
 	else
 		local band = Color3.fromRGB(70, 74, 92)
 		drum(4.4, 6.6, 2.2, Color3.fromRGB(196, 118, 52))
@@ -822,7 +822,7 @@ function Stage.event(self: Stage, event: Sim.Event)
 			local flash = self.flashes[i]
 			local slot = self.slots[math.random(self.shownSoldiers)]
 			flash.left = 0.05
-			push(self, flash.part, CFrame.new(Sim.soldierX(event.x, slot.X) + 0.38, BULLET_HEIGHT, -slot.Y - reach))
+			push(self, flash.part, CFrame.new(Sim.soldierX(event.x, slot.X) + 0.38 * Config.Squad.scale, BULLET_HEIGHT, -slot.Y - reach))
 		end
 	elseif kind == "kill" then
 		local enemy = Config.Enemies[event.text or "grunt"]
