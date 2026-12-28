@@ -71,6 +71,21 @@ Config.Runners = {
 	power = 0.05, -- damage of one runner, as seconds of fire from the whole squad
 }
 
+-- Kills fill a meter. When it is full the player picks a crossbow tower or more soldiers.
+-- It costs none of the coins, so helping yourself in a run never slows down the upgrades.
+Config.Picks = {
+	costs = { 15, 40, 60, 80, 100 }, -- coins earned per pick, times the level's coin value; the last one repeats
+	soldiers = 1,
+}
+
+Config.Towers = {
+	spots = { { 12, 4 }, { -12, 4 }, { 12, 12 }, { -12, 12 } }, -- x and depth
+	interval = 0.6, -- seconds between bolts
+	power = 0.2, -- firepower of one tower compared with the whole squad
+	boltSpeed = 95,
+	pierce = 2,
+}
+
 Config.Weapons = {
 	{ name = "Pistol", damage = 10, rate = 4, pellets = 1, spread = 0, pierce = 0, cost = 0, color = { 255, 244, 170 } },
 	{ name = "SMG", damage = 9, rate = 7, pellets = 1, spread = 0, pierce = 0, cost = 55, color = { 255, 205, 90 } },
@@ -84,7 +99,7 @@ Config.Enemies = {
 	grunt = { hp = 0.6, speed = 15, radius = 1, scale = 1.35, coins = 0.65, bite = 1 },
 	runner = { hp = 0.36, speed = 25, radius = 0.9, scale = 1.2, coins = 0.65, bite = 1 },
 	brute = { hp = 13, speed = 12, radius = 2, scale = 2.3, coins = 8, bite = 4 },
-	boss = { hp = 110, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
+	boss = { hp = 150, speed = 8, radius = 4, scale = 4, coins = 60, bite = 1 },
 } :: { [string]: EnemyKind }
 
 -- Bosses take turns, one per level. trick decides what a boss does (see moveBoss in Sim).
@@ -114,9 +129,9 @@ Config.Level = {
 	baseSeconds = 45,
 	secondsPerLevel = 2,
 	maxSeconds = 75,
-	baseHealth = 14,
-	healthGrowth = 2, -- per level
-	healthRamp = 8, -- extra health at the end of a level compared with its start
+	baseHealth = 16,
+	healthGrowth = 1.93, -- per level
+	healthRamp = 13, -- extra health at the end of a level compared with its start
 	baseCoins = 1.7,
 	coinGrowth = 1.5, -- per level
 	bossShare = 0.1, -- the last part of the progress bar is the boss

@@ -19,6 +19,7 @@ export type Callbacks = {
 	buy: (track: string) -> (),
 	chest: () -> (),
 	daily: () -> (),
+	pick: (choice: string) -> (),
 	continue: () -> (),
 }
 
@@ -36,6 +37,7 @@ export type UI = {
 		rapidLeft: number,
 		bossActive: boolean
 	) -> (),
+	updatePicks: (self: UI, charge: number, tower: boolean, soldiers: boolean) -> (),
 	tick: (self: UI) -> (),
 	toast: (self: UI, text: string) -> (),
 	setBusy: (self: UI, busy: boolean) -> (),
@@ -579,6 +581,42 @@ function UI.new(callbacks: Callbacks): UI
 	local hintDrag = banner(200, 300, 34, "Drag left and right", WHITE)
 	local hintCrates = banner(236, 300, 28, "Shoot the crates for help!", GOLD)
 
+	-- Two choices at the bottom of the screen, filled by kills.
+	local picks: { { choice: string, button: TextButton, fill: Frame, ready: boolean } } = {}
+	for index, choice in { "tower", "soldiers" } do
+		local fill = box({
+			BackgroundColor3 = GOLD,
+			BackgroundTransparency = 0,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.fromScale(1, 0),
+		}, { corner(18) })
+		local pickButton = button({ BackgroundColor3 = INK }, 18, {
+			fill,
+			label({
+				Text = if choice == "tower" then "🏹" else "👥",
+				Position = UDim2.fromOffset(0, 6),
+				Size = UDim2.new(1, 0, 0, 36),
+				ZIndex = 2,
+			}),
+			label({
+				Text = if choice == "tower" then "TOWER" else `+{Config.Picks.soldiers} MAN`,
+				Position = UDim2.new(0, 6, 1, -28),
+				Size = UDim2.new(1, -12, 0, 22),
+				ZIndex = 2,
+			}),
+		})
+		pickButton.AnchorPoint = Vector2.new(index - 1, 1)
+		pickButton.Position = UDim2.new(index - 1, if index == 1 then 4 else -4, 1, -16)
+		pickButton.Size = UDim2.fromOffset(100, 76)
+		pickButton.Parent = hud
+		pickButton.Activated:Connect(function()
+			callbacks.pick(choice)
+		end)
+		picks[index] = { choice = choice, button = pickButton, fill = fill, ready = false }
+	end
+	local shownCharge = -1
+
 	-- The values on screen, so updateRun only writes what changed.
 	local shownCoins, shownSoldiers, shownProgress, shownBest, shownRapid = -1, -1, -1, -1, -1
 	local shownBoss = false
@@ -762,6 +800,23 @@ function UI.new(callbacks: Callbacks): UI
 						bossTip.Visible = false
 					end
 				end)
+			end
+		end
+	end
+
+	function ui.updatePicks(_self: UI, charge: number, tower: boolean, soldiers: boolean)
+		local step = math.floor(charge * 50)
+		if step ~= shownCharge then
+			shownCharge = step
+			for _, entry in picks do
+				entry.fill.Size = UDim2.fromScale(1, step / 50)
+			end
+		end
+		for _, entry in picks do
+			local ready = if entry.choice == "tower" then tower else soldiers
+			if ready ~= entry.ready then
+				entry.ready = ready
+				entry.fill.BackgroundColor3 = if ready then GREEN else GOLD
 			end
 		end
 	end

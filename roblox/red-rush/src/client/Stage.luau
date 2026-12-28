@@ -65,6 +65,8 @@ type Puff = {
 type Coin = { part: Part, from: Vector3, side: number, age: number }
 -- Red circle on the road and the bomb on its way down to it.
 type BombView = { ring: Part, core: Part, ball: Part }
+-- A crossbow tower. Parts from turnFrom and up follow the aim.
+type TowerView = { parts: { BasePart }, offsets: { CFrame }, turnFrom: number, age: number, kick: number }
 type Flash = { part: Part, left: number }
 type Scroller = { part: BasePart, offset: CFrame, depth: number }
 
@@ -455,6 +457,68 @@ local function drawBombs(self: any, bombs: { Sim.Bomb })
 		park(self, { view.ring, view.core, view.ball })
 	end
 	self.shownBombs = #bombs
+end
+
+local function newTower(parent: Instance): TowerView
+	local view: TowerView = { parts = {}, offsets = {}, turnFrom = 0, age = 0, kick = 0 }
+	local function add(size: Vector3, offset: CFrame, color: Color3)
+		table.insert(view.parts, Figures.part(parent, size, color))
+		table.insert(view.offsets, offset)
+	end
+	local stone, blue = Color3.fromRGB(214, 208, 198), Color3.fromRGB(50, 110, 235)
+	local wood, gold = Color3.fromRGB(150, 92, 50), Color3.fromRGB(255, 200, 50)
+	add(Vector3.new(2.6, 3.4, 2.6), CFrame.new(0, 1.7, 0), stone)
+	add(Vector3.new(3.2, 0.7, 3.2), CFrame.new(0, 3.7, 0), blue)
+	view.turnFrom = #view.parts + 1
+	-- The crossbow, seen from its own turning point.
+	add(Vector3.new(0.6, 0.6, 3.6), CFrame.new(0, 0, -0.3), wood)
+	for _, side in { -1, 1 } do
+		add(
+			Vector3.new(2.3, 0.4, 0.5),
+			CFrame.new(side * 1.1, 0, -1.4) * CFrame.Angles(0, side * math.rad(-25), 0),
+			gold
+		)
+	end
+	return view
+end
+
+local function drawTowers(self: any, towers: { Sim.Tower }, dt: number)
+	for i, tower in towers do
+		local view = self.towers[i]
+		if i > self.shownTowers then
+			view.age, view.kick = 0, 0
+		end
+		view.age += dt
+		view.kick = math.max(0, view.kick - dt * 5)
+		-- Rises out of the road with a small bounce.
+		local t = math.min(1, view.age / 0.35)
+		local y = -5 * (1 - t) + math.sin(t * math.pi) * 1.2
+		local root = CFrame.new(tower.x, y, -tower.depth)
+		local bow = root * CFrame.new(0, 4.5, 0) * CFrame.Angles(0, -tower.aim, 0) * CFrame.new(0, 0, view.kick)
+		for index, part in view.parts do
+			push(self, part, (if index >= view.turnFrom then bow else root) * view.offsets[index])
+		end
+	end
+	for i = #towers + 1, self.shownTowers do
+		park(self, self.towers[i].parts)
+	end
+	self.shownTowers = #towers
+end
+
+local function drawBolts(self: any, bolts: { Sim.Bullet })
+	for i, bolt in bolts do
+		local part = self.bolts[i]
+		if not part then
+			part = Figures.part(self.folder, Vector3.new(0.4, 0.4, 3.4), Color3.fromRGB(255, 225, 90), Enum.Material.Neon)
+			self.bolts[i] = part
+		end
+		local turn = CFrame.Angles(0, -math.atan2(bolt.vx, Config.Towers.boltSpeed), 0)
+		push(self, part, CFrame.new(bolt.x, 3, -bolt.depth) * turn)
+	end
+	for i = #bolts + 1, self.shownBolts do
+		push(self, self.bolts[i], Figures.PARKED)
+	end
+	self.shownBolts = #bolts
 end
 
 -- The guardian's shield covers one half of the boss and slides over when it changes side.
@@ -861,6 +925,10 @@ local function new()
 		arch = nil :: any,
 		bombs = {} :: { BombView },
 		shownBombs = 0,
+		towers = {} :: { TowerView },
+		shownTowers = 0,
+		bolts = {} :: { Part },
+		shownBolts = 0,
 		shield = nil :: Part?,
 		shieldShown = false,
 		shieldX = 0,
@@ -926,6 +994,9 @@ local function new()
 	end
 	self.arch = newArch(folder)
 	self.bombs[1] = newBomb(folder)
+	for i = 1, #Config.Towers.spots do
+		self.towers[i] = newTower(folder)
+	end
 	local shield = Figures.part(folder, Vector3.new(7.4, 13, 0.7), Color3.fromRGB(90, 200, 255), Enum.Material.Neon)
 	shield.Transparency = 0.2
 	self.shield = shield
@@ -1009,6 +1080,8 @@ function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
 	drawRunners(self, sim.runners)
 	drawArch(self, sim.arch)
 	drawBombs(self, sim.bombs)
+	drawTowers(self, sim.towers, dt)
+	drawBolts(self, sim.bolts)
 	drawShield(self, sim, dt)
 	drawBullets(self, sim.bullets)
 	drawBarrels(self, sim.barrels, dt)
@@ -1100,6 +1173,16 @@ function Stage.event(self: Stage, event: Sim.Event)
 		puff(self, position, Vector3.new(0, 6, 0), 2.6, Color3.fromRGB(255, 40, 40))
 	elseif kind == "boss" then
 		self.shake = math.max(self.shake, 1.6)
+	elseif kind == "tower" then
+		self.shake = math.max(self.shake, 0.5)
+		burst(self, position, 8, 1.6, Color3.fromRGB(230, 220, 205))
+	elseif kind == "bolt" then
+		for i = 1, self.shownTowers do
+			local spot = Config.Towers.spots[i]
+			if spot[1] == event.x and spot[2] == event.depth then
+				self.towers[i].kick = 0.6
+			end
+		end
 	elseif kind == "boom" then
 		self.shake = math.max(self.shake, 0.9)
 		burst(self, position, 10, 3, Color3.fromRGB(255, 140, 40))
@@ -1160,6 +1243,8 @@ function Stage.clear(self: Stage)
 	drawRunners(self, {})
 	drawArch(self, nil)
 	drawBombs(self, {})
+	drawTowers(self, {}, 0)
+	drawBolts(self, {})
 	if self.shieldShown then
 		self.shieldShown = false
 		push(self, self.shield :: Part, Figures.PARKED)

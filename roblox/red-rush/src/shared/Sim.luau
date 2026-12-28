@@ -31,6 +31,7 @@ export type Runner = {
 	copied: boolean, -- has been through the arch
 }
 export type Bomb = { x: number, left: number, fromX: number, fromDepth: number }
+export type Tower = { x: number, depth: number, cooldown: number, aim: number } -- aim = angle, 0 is straight ahead
 export type Event = { kind: string, x: number, depth: number, amount: number, text: string? }
 
 export type Sim = {
@@ -50,6 +51,10 @@ export type Sim = {
 	gates: { Gate },
 	arch: Arch?,
 	runners: { Runner },
+	towers: { Tower },
+	bolts: { Bullet },
+	picks: number, -- times the meter has been used
+	pickSpent: number,
 	bombs: { Bomb },
 	shieldSide: number, -- -1 or 1 while the boss holds a shield, otherwise 0
 	trickTime: number, -- seconds since the boss arrived
@@ -88,6 +93,10 @@ function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
 		gates = {},
 		arch = nil,
 		runners = {},
+		towers = {},
+		bolts = {},
+		picks = 0,
+		pickSpent = 0,
 		bombs = {},
 		shieldSide = 0,
 		trickTime = 0,
@@ -350,6 +359,13 @@ local function moveShots(sim: Sim, shots: { any }, speed: number, dt: number)
 	end
 end
 
+-- Damage per second of the whole squad.
+local function squadFire(sim: Sim): number
+	local weapon = Config.Weapons[sim.loadout.weapon]
+	local one = weapon.damage * weapon.pellets * weapon.rate * sim.loadout.damage * sim.loadout.rate
+	return one * sim.power * sim.soldiers
+end
+
 -- The arch slides in, swings from side to side for a while and then disappears.
 local function moveArch(sim: Sim, dt: number)
 	local arch = sim.arch
@@ -374,17 +390,88 @@ local function moveArch(sim: Sim, dt: number)
 	sim.runnerCooldown -= dt
 	if sim.runnerCooldown <= 0 and #sim.runners < Config.Runners.max then
 		sim.runnerCooldown = Config.Runners.interval
-		local weapon = Config.Weapons[sim.loadout.weapon]
-		local squadFire = weapon.damage * weapon.pellets * weapon.rate * sim.loadout.damage * sim.loadout.rate
 		table.insert(sim.runners, {
 			x = Sim.soldierX(sim.x, ((sim.time * 7.3) % 1 - 0.5) * 2),
 			depth = 1,
 			vx = 0,
-			damage = squadFire * sim.power * sim.soldiers * Config.Runners.power,
+			damage = squadFire(sim) * Config.Runners.power,
 			pierce = 0,
 			last = nil,
 			copied = false,
 		})
+	end
+end
+
+-- How full the meter for the next pick is, 0 to 1.
+function Sim.pickCharge(sim: Sim): number
+	local costs = Config.Picks.costs
+	local cost = costs[math.min(sim.picks + 1, #costs)]
+	local earned = sim.coins / Economy.levelCoinValue(sim.level.number)
+	return math.clamp((earned - sim.pickSpent) / cost, 0, 1)
+end
+
+function Sim.canPick(sim: Sim, choice: string): boolean
+	if sim.state ~= "running" or Sim.pickCharge(sim) < 1 then
+		return false
+	elseif choice == "tower" then
+		return #sim.towers < #Config.Towers.spots
+	end
+	return choice == "soldiers" and sim.soldiers < Config.Squad.max
+end
+
+-- Spends a full meter on a tower or soldiers.
+function Sim.pick(sim: Sim, choice: string): boolean
+	if not Sim.canPick(sim, choice) then
+		return false
+	end
+	local costs = Config.Picks.costs
+	sim.pickSpent += costs[math.min(sim.picks + 1, #costs)]
+	sim.picks += 1
+	if choice == "soldiers" then
+		giveReward(sim, { kind = "add", amount = Config.Picks.soldiers })
+		return true
+	end
+	local spot = Config.Towers.spots[#sim.towers + 1]
+	table.insert(sim.towers, { x = spot[1], depth = spot[2], cooldown = 0.4, aim = 0 })
+	emit(sim, "tower", spot[1], spot[2], #sim.towers)
+	return true
+end
+
+-- Every tower shoots at the enemy that is closest to the squad.
+local function fireTowers(sim: Sim, dt: number)
+	if #sim.towers == 0 then
+		return
+	end
+	local rules = Config.Towers
+	local nearest: Enemy? = nil
+	for _, enemy in sim.enemies do
+		if not enemy.dead and enemy.depth > 6 and (not nearest or enemy.depth < nearest.depth) then
+			nearest = enemy
+		end
+	end
+	if not nearest then
+		return
+	end
+	for _, tower in sim.towers do
+		tower.cooldown = math.max(0, tower.cooldown - dt)
+		if tower.cooldown > 0 or nearest.depth <= tower.depth + 2 then
+			continue
+		end
+		tower.cooldown = rules.interval
+		-- Aim where the enemy will be when the bolt arrives.
+		local speed = rules.boltSpeed
+		local time = (nearest.depth - tower.depth) / (speed + Config.Enemies[nearest.kind].speed)
+		local vx = (nearest.x - tower.x) / time
+		tower.aim = math.atan2(vx, speed)
+		table.insert(sim.bolts, {
+			x = tower.x,
+			depth = tower.depth,
+			vx = vx,
+			damage = squadFire(sim) * rules.power * rules.interval,
+			pierce = rules.pierce,
+			last = nil,
+		})
+		emit(sim, "bolt", tower.x, tower.depth, 0)
 	end
 end
 
@@ -553,6 +640,8 @@ function Sim.step(sim: Sim, dt: number, targetX: number)
 	shoot(sim, dt)
 	moveArch(sim, dt)
 	moveShots(sim, sim.bullets, Config.Squad.bulletSpeed, dt)
+	fireTowers(sim, dt)
+	moveShots(sim, sim.bolts, Config.Towers.boltSpeed, dt)
 	moveShots(sim, sim.runners, Config.Runners.speed, dt)
 	copyRunners(sim)
 	moveBoss(sim, dt)

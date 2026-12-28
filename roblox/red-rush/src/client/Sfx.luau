@@ -19,6 +19,8 @@ local EFFECTS: { [string]: Effect } = {
 	throw = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.35, speed = 1, gap = 0 },
 	boom = { id = "rbxasset://sounds/snap.mp3", volume = 0.8, speed = 0.3, gap = 0 },
 	block = { id = "rbxasset://sounds/snap.mp3", volume = 0.2, speed = 2.6, gap = 0.12 },
+	tower = { id = "rbxasset://sounds/snap.mp3", volume = 0.7, speed = 0.45, gap = 0 },
+	bolt = { id = "rbxasset://sounds/snap.mp3", volume = 0.18, speed = 0.9, gap = 0.15 },
 	won = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.7, speed = 0.9, gap = 0 },
 	lost = { id = "rbxasset://sounds/snap.mp3", volume = 0.6, speed = 0.25, gap = 0 },
 	hurt = { id = "rbxasset://sounds/snap.mp3", volume = 0.5, speed = 0.4, gap = 0.1 },

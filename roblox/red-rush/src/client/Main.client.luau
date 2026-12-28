@@ -5,6 +5,7 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared.Economy)
@@ -105,6 +106,11 @@ ui = UI.new({
 			Sfx.play("buy")
 		end
 	end,
+	pick = function(choice)
+		if sim then
+			Sim.pick(sim, choice)
+		end
+	end,
 	daily = function()
 		local reply = request("daily")
 		if reply and reply.ok then
@@ -157,7 +163,21 @@ local function stepRun(current: Sim.Sim, dt: number)
 		current.rapidLeft,
 		current.boss ~= nil
 	)
+	ui:updatePicks(Sim.pickCharge(current), Sim.canPick(current, "tower"), Sim.canPick(current, "soldiers"))
 end
+
+-- Keyboard shortcuts for the two choices.
+UserInputService.InputBegan:Connect(function(input, processed)
+	local current = sim
+	if processed or not current then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonX then
+		Sim.pick(current, "tower")
+	elseif input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonB then
+		Sim.pick(current, "soldiers")
+	end
+end)
 
 GuiService.TouchControlsEnabled = false
 StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) -- it would cover the progress bar

@@ -226,6 +226,44 @@ section("Arch", function()
 	check("runner limit holds", aimed <= Config.Runners.max)
 end)
 
+section("Towers", function()
+	local loadout = { damage = 1, rate = 1, income = 1, soldiers = 5, weapon = 1 }
+	local value = Economy.levelCoinValue(1)
+	local sim = Sim.new(1, loadout)
+	check("pick refused on an empty meter", not Sim.pick(sim, "tower") and Sim.pickCharge(sim) == 0)
+	sim.coins = Config.Picks.costs[1] * value + 1e-6
+	check("full meter allows a pick", Sim.canPick(sim, "tower") and Sim.canPick(sim, "soldiers"))
+	check("unknown pick refused", not Sim.pick(sim, "coins"))
+	local coins = sim.coins
+	check("tower picked", Sim.pick(sim, "tower") and #sim.towers == 1)
+	check("a pick costs no coins", sim.coins == coins)
+	check("meter is empty after a pick", Sim.pickCharge(sim) < 0.01 and not Sim.pick(sim, "soldiers"))
+	sim.coins = 1e6
+	check("soldiers picked", Sim.pick(sim, "soldiers") and sim.soldiers == 5 + Config.Picks.soldiers)
+	for _ = 2, #Config.Towers.spots do
+		Sim.pick(sim, "tower")
+	end
+	check("no tower after the last spot", #sim.towers == #Config.Towers.spots and not Sim.canPick(sim, "tower"))
+
+	local function killed(towers: number): number
+		local run = Sim.new(1, loadout)
+		run.coins = 1e6
+		for _ = 1, towers do
+			Sim.pick(run, "tower")
+		end
+		local kills = 0
+		while run.state == "running" and run.time < 14 do
+			Sim.step(run, Sim.STEP, -11) -- the squad itself shoots at the crates
+			for _, event in run.events do
+				kills += if event.kind == "kill" then 1 else 0
+			end
+			table.clear(run.events)
+		end
+		return kills
+	end
+	check("towers kill enemies", killed(4) > killed(0) + 5)
+end)
+
 section("Bosses", function()
 	-- Jumps to the boss and keeps the squad where aim says.
 	local function fight(levelNumber: number, seconds: number, damage: number, aim: (any) -> number)

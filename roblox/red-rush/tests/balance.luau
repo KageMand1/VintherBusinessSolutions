@@ -107,6 +107,9 @@ local function play(profile)
 			wait = REACTION * (0.8 + 0.4 * roll())
 			target = decide(sim)
 		end
+		if not Sim.pick(sim, if sim.picks % 2 == 0 then "tower" else "soldiers") then
+			Sim.pick(sim, "soldiers")
+		end
 		Sim.step(sim, Sim.STEP, target)
 		table.clear(sim.events)
 		steps += 1
