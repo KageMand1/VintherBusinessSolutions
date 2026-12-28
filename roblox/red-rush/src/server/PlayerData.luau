@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 
-local STORE_NAME = "RedRushProfiles_v1"
+local STORE_NAME = "Profiles_v1"
 local LOAD_TRIES = 4
 local SAVE_TRIES = 3
 local AUTOSAVE_SECONDS = 90

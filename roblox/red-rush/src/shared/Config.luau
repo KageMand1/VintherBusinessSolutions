@@ -23,6 +23,9 @@ export type EnemyKind = {
 
 local Config = {}
 
+-- The name shown in the game. Change it here only.
+Config.Title = "BRIDGE BLASTERS"
+
 Config.Road = {
 	halfWidth = 12,
 	laneSplit = -3.5, -- power-ups come left of this, the horde comes right of it

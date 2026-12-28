@@ -266,7 +266,7 @@ function UI.new(callbacks: Callbacks): UI
 	gemsPill.Parent = home
 
 	label({
-		Text = "RED RUSH",
+		Text = Config.Title,
 		TextColor3 = RED,
 		Position = UDim2.fromOffset(0, 40),
 		Size = UDim2.new(1, 0, 0, 58),

@@ -1,4 +1,6 @@
-# Red Rush (arbejdsnavn)
+# Bridge Blasters
+
+Mappen hedder stadig `red-rush`, som var arbejdsnavnet. Navnet i spillet står ét sted: `Config.Title` i `src/shared/Config.luau`.
 
 Et simpelt Roblox-spil til mobil. Du styrer en blå trup fra side til side, den skyder selv, og en rød horde løber imod dig. Skyd kasserne i venstre side for at få flere mænd, vælg den bedste port, og slå bossen til sidst. Mellem runderne køber du våben og opgraderinger.
 
