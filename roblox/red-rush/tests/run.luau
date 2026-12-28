@@ -75,6 +75,47 @@ section("Economy", function()
 	check("gems between", Economy.gemsBetween(0, 1) == #Config.GemMilestones and Economy.gemsBetween(0.3, 0.3) == 0)
 end)
 
+section("Base", function()
+	local now = 1_800_000_000
+	local profile = Economy.newProfile()
+	profile.coins = 1e9
+	check("base is closed at first", not Economy.build(profile, "mine", now) and profile.mine == 0)
+	profile.level = Config.Base.openLevel
+	check("refuses unknown building", not Economy.build(profile, "coins", now) and not Economy.build(profile, "level", now))
+	check("empty mine pays nothing", Economy.mineCoins(profile, now) == 0 and Economy.collectMine(profile, now) == 0)
+
+	local before = profile.coins
+	local price = Economy.buildPrice(profile, "mine") :: number
+	check("builds the mine", Economy.build(profile, "mine", now) and profile.coins == before - price)
+	local waiting = Economy.mineCoins(profile, now)
+	check("a new mine has something to collect", waiting > 0)
+	check("collects once", Economy.collectMine(profile, now) == waiting and Economy.collectMine(profile, now) == 0)
+	local full = Economy.mineCoins(profile, now + Config.Base.mineHours * 3600)
+	check("mine stops when full", Economy.mineCoins(profile, now + 1e7) == full and Economy.mineFull(profile, now + 1e7))
+	check("mine ignores a clock that runs backwards", Economy.mineCoins(profile, now - 500) == 0)
+
+	before = profile.coins
+	price = Economy.buildPrice(profile, "mine") :: number
+	Economy.build(profile, "mine", now + 1e7)
+	check("upgrading pays waiting coins first", profile.coins == before - price + full)
+
+	local plain = Economy.loadout(Economy.newProfile())
+	for _, building in Config.Base.order do
+		while Economy.build(profile, building, now + 1e7) do
+			profile.coins = 1e12
+		end
+		local size = (profile :: any)[building]
+		check(building .. " stops at its largest", size == Config.Base.buildings[building].max)
+		check(building .. " has no price then", Economy.buildPrice(profile, building) == nil)
+	end
+	local loadout = Economy.loadout(profile)
+	check("base helps in a run", loadout.damage > plain.damage and loadout.meter > plain.meter)
+	check("towers fit on the road", loadout.towers <= #Config.Towers.spots)
+	check("run starts with the towers", #Sim.new(1, loadout).towers == loadout.towers)
+	profile.coins = 0
+	check("refuses when poor", not Economy.canBuild(profile, "mine"))
+end)
+
 local function snapshot(level): string
 	local parts = {}
 	for _, s in level.spawns do
@@ -204,7 +245,7 @@ end
 
 section("Arch", function()
 	local function most(aim: boolean): (number, number)
-		local loadout = { damage = 1e6, rate = 1, income = 1, soldiers = 5, weapon = 1 }
+		local loadout = { damage = 1e6, rate = 1, income = 1, soldiers = 5, weapon = 1, towers = 0, meter = 1 }
 		local sim = Sim.new(1, loadout)
 		local runners, copies = 0, 0
 		while sim.state == "running" and sim.time < 20 do
@@ -227,7 +268,7 @@ section("Arch", function()
 end)
 
 section("Towers", function()
-	local loadout = { damage = 1, rate = 1, income = 1, soldiers = 5, weapon = 1 }
+	local loadout = { damage = 1, rate = 1, income = 1, soldiers = 5, weapon = 1, towers = 0, meter = 1 }
 	local value = Economy.levelCoinValue(1)
 	local sim = Sim.new(1, loadout)
 	check("pick refused on an empty meter", not Sim.pick(sim, "tower") and Sim.pickCharge(sim) == 0)
@@ -267,7 +308,7 @@ end)
 section("Bosses", function()
 	-- Jumps to the boss and keeps the squad where aim says.
 	local function fight(levelNumber: number, seconds: number, damage: number, aim: (any) -> number)
-		local loadout = { damage = damage, rate = 1, income = 1, soldiers = 20, weapon = 1 }
+		local loadout = { damage = damage, rate = 1, income = 1, soldiers = 20, weapon = 1, towers = 0, meter = 1 }
 		local sim = Sim.new(levelNumber, loadout)
 		sim.time = sim.level.seconds
 		sim.nextSpawn, sim.nextBarrel, sim.nextGate, sim.nextArch = #sim.level.spawns, 99, 99, 99
@@ -326,7 +367,7 @@ section("Bosses", function()
 end)
 
 section("Sim", function()
-	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons }
+	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons, towers = 0, meter = 1 }
 	local weak = Economy.loadout(Economy.newProfile())
 	for _, case in { { 1, weak }, { 5, weak }, { 1, strong }, { 12, strong } } do
 		local number, loadout = case[1] :: number, case[2] :: Economy.Loadout

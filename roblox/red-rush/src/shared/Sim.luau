@@ -75,7 +75,16 @@ Sim.STEP = 1 / 60
 local COLUMN = 2 -- width of the buckets used to find what a bullet hits
 local GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
 
+local function newTower(index: number): Tower
+	local spot = Config.Towers.spots[index]
+	return { x = spot[1], depth = spot[2], cooldown = 0.4, aim = 0 }
+end
+
 function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
+	local towers: { Tower } = {}
+	for i = 1, loadout.towers do
+		towers[i] = newTower(i)
+	end
 	return {
 		level = LevelGen.get(levelNumber),
 		loadout = loadout,
@@ -93,7 +102,7 @@ function Sim.new(levelNumber: number, loadout: Economy.Loadout): Sim
 		gates = {},
 		arch = nil,
 		runners = {},
-		towers = {},
+		towers = towers,
 		bolts = {},
 		picks = 0,
 		pickSpent = 0,
@@ -411,7 +420,7 @@ end
 function Sim.pickCharge(sim: Sim): number
 	local costs = Config.Picks.costs
 	local cost = costs[math.min(sim.picks + 1, #costs)]
-	local earned = sim.coins / Economy.levelCoinValue(sim.level.number)
+	local earned = sim.coins / Economy.levelCoinValue(sim.level.number) * sim.loadout.meter
 	return math.clamp((earned - sim.pickSpent) / cost, 0, 1)
 end
 
@@ -436,9 +445,9 @@ function Sim.pick(sim: Sim, choice: string): boolean
 		giveReward(sim, { kind = "add", amount = Config.Picks.soldiers })
 		return true
 	end
-	local spot = Config.Towers.spots[#sim.towers + 1]
-	table.insert(sim.towers, { x = spot[1], depth = spot[2], cooldown = 0.4, aim = 0 })
-	emit(sim, "tower", spot[1], spot[2], #sim.towers)
+	local tower = newTower(#sim.towers + 1)
+	table.insert(sim.towers, tower)
+	emit(sim, "tower", tower.x, tower.depth, #sim.towers)
 	return true
 end
 

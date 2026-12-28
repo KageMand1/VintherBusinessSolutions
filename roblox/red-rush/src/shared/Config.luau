@@ -163,6 +163,24 @@ Config.Daily = {
 	{ coins = 6, gems = 6 },
 }
 
+-- The base between runs. Buildings start at 0, which means not built yet.
+Config.Base = {
+	openLevel = 2, -- the base opens when the player reaches this level
+	order = { "mine", "barracks", "lab", "workshop" },
+	buildings = {
+		mine = { base = 90, growth = 2.7, max = 10 },
+		barracks = { base = 140, growth = 2.8, max = 10 },
+		lab = { base = 200, growth = 3.4, max = 8 },
+		workshop = { base = 1800, growth = 40, max = 2 },
+	} :: { [string]: { base: number, growth: number, max: number } },
+	mineFirst = 1, -- free chests worth of coins per hour at level 1
+	mineStep = 0.5, -- extra per level
+	mineHours = 8, -- the mine is full after this long
+	mineHeadStart = 3600, -- seconds of digging already in a new mine
+	barracksDamage = 0.05, -- extra damage per level
+	labMeter = 0.06, -- how much faster the tower meter fills per level
+}
+
 -- The look changes every third level.
 Config.Biomes = {
 	{ name = "Harbor", ground = { 38, 125, 190 }, sky = { 150, 215, 255 }, road = { 116, 122, 134 }, trim = { 245, 178, 60 } },

@@ -10,6 +10,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Sim = require(Shared.Sim)
 local Format = require(Shared.Format)
+local Economy = require(Shared.Economy)
+local BaseView = require(script.Parent.BaseView)
 local Figures = require(script.Parent.Figures)
 
 type Figure = Figures.Figure
@@ -92,6 +94,9 @@ local FOV = 70
 local IDLE_DEPTH = 17 -- on the home screen the squad stands further up the road, clear of the buttons
 local PITCH = math.rad(26) -- camera tilt, keeps the far spawn near the top of the screen
 local SQUAD_ANGLE = math.rad(17.5) -- how far below the view centre the squad sits
+-- How steeply the camera looks down on the base. A tall screen has room for more of the ground.
+local BASE_ANGLE, BASE_ANGLE_TALL = math.rad(38), math.rad(49)
+local BASE_LIFT = math.rad(9) -- keeps the base above the cards at the bottom of the screen
 local ENEMY_PREWARM: { [string]: number } = { grunt = 190, runner = 40, brute = 14, boss = 2 }
 local STRIDE: { [string]: number } = { grunt = 11, runner = 16, brute = 7.5, boss = 5 }
 
@@ -1012,6 +1017,8 @@ local function new()
 		frame = 0,
 		clock = 0,
 		live = false, -- true while run objects may be on screen
+		inBase = false, -- the camera shows the base instead of the road
+		base = BaseView.new(folder),
 		focusX = 0,
 		shake = 0,
 
@@ -1231,9 +1238,36 @@ function Stage.idle(self: Stage, soldiers: number, weapon: number, dt: number)
 	if self.live then
 		self:clear()
 	end
+	if self.inBase then
+		self.inBase = false
+		self.base:setLabels(false)
+		drawRunners(self, {})
+	end
 	self.clock += dt
 	setWeapon(self, weapon)
 	drawSquad(self, 0, IDLE_DEPTH, soldiers, dt, false)
+end
+
+-- The base between runs, with some of the player's soldiers walking around.
+function Stage.showBase(self: Stage, profile: Economy.Profile, dt: number)
+	if not self.inBase then
+		self:clear()
+		self.inBase = true
+		self.base:setLabels(true)
+	end
+	self.clock += dt
+	local built = self.base:update(profile, dt)
+	if built then
+		self.shake = math.max(self.shake, 0.5)
+		burst(self, built + Vector3.new(0, 2, 2), 12, 3, Color3.fromRGB(240, 220, 180))
+	end
+	local walkers = math.min(BaseView.WALKERS, 2 + profile.soldiers)
+	for i = 1, walkers do
+		local step = self.clock * 7 + i * 1.3
+		local bob = CFrame.new(0, math.abs(math.sin(step)) * 0.15, 0)
+		place(self, self.runnerPool[i], BaseView.walker(i, self.clock) * bob, math.sin(step) * 0.5)
+	end
+	self.shownRunners = walkers
 end
 
 function Stage.event(self: Stage, event: Sim.Event)
@@ -1345,6 +1379,17 @@ function Stage.updateCamera(self: Stage, dt: number)
 	local viewport = camera.ViewportSize
 	local aspect = viewport.X / math.max(1, viewport.Y)
 	local tanHorizontal = math.tan(math.rad(FOV) / 2) * math.max(0.05, aspect)
+	if self.inBase then
+		local angle = if aspect < 1 then BASE_ANGLE_TALL else BASE_ANGLE
+		local away = math.clamp(BaseView.HALF_WIDTH / tanHorizontal, 44, 75)
+		local eye = BaseView.ORIGIN + Vector3.new(0, away * math.sin(angle), away * math.cos(angle))
+		if self.shake > 0.02 then
+			self.shake *= math.exp(-9 * dt)
+			eye += Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * self.shake
+		end
+		camera.CFrame = CFrame.new(eye) * CFrame.Angles(-angle - BASE_LIFT, 0, 0)
+		return
+	end
 	local needed = (ROAD.halfWidth + 1.5) / tanHorizontal / math.cos(SQUAD_ANGLE)
 	local distance = math.clamp(needed, 27, 60)
 

@@ -59,6 +59,9 @@ local function repair(stored: any): Economy.Profile
 	for _, key in { "level", "weapon", "damage", "rate", "income", "soldiers" } do
 		data[key] = math.max(1, math.floor(data[key]))
 	end
+	for building, rules in Config.Base.buildings do
+		data[building] = math.min(rules.max, math.floor(data[building]))
+	end
 	profile.weapon = math.min(profile.weapon, #Config.Weapons)
 	return profile
 end

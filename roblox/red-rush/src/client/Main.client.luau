@@ -28,6 +28,7 @@ local clockOffset = 0
 local sim: Sim.Sim? = nil
 local unusedTime = 0
 local busy = false
+local inBase = false
 local celebrated = false -- the end of this run has been shown
 
 local stage = Stage.new()
@@ -60,6 +61,7 @@ end
 
 local function goHome()
 	sim = nil
+	inBase = false
 	stage:clear()
 	stage:setLevel(profile.level)
 	ui:showHome()
@@ -116,6 +118,33 @@ ui = UI.new({
 		if reply and reply.ok then
 			Sfx.play("reward")
 			ui:toast(`Daily reward: +{Format.short(reply.coins)} coins, +{reply.gems} {if reply.gems == 1 then "gem" else "gems"}`)
+		end
+	end,
+	base = function(open)
+		if sim then
+			return
+		elseif open then
+			inBase = true
+			ui:showBase()
+		else
+			goHome()
+		end
+	end,
+	build = function(building)
+		local reply = request("build", building)
+		if reply and reply.ok then
+			Sfx.play("tower")
+			Sfx.play("buy")
+		end
+	end,
+	collect = function()
+		if Economy.mineCoins(profile, os.time() + clockOffset) < 1 then
+			return
+		end
+		local reply = request("collect")
+		if reply and reply.ok then
+			Sfx.play("reward")
+			ui:toast(`Mine: +{Format.short(reply.coins)} coins`)
 		end
 	end,
 	chest = function()
@@ -212,7 +241,11 @@ RunService.RenderStepped:Connect(function(dt)
 	if current then
 		stepRun(current, dt)
 	else
-		stage:idle(profile.soldiers, profile.weapon, dt)
+		if inBase then
+			stage:showBase(profile, dt)
+		else
+			stage:idle(profile.soldiers, profile.weapon, dt)
+		end
 		sinceTick += dt
 		if sinceTick >= 1 then
 			sinceTick = 0

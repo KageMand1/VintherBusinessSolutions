@@ -1,5 +1,5 @@
 -- Plays levels 1-12 with a human-like bot that buys upgrades between runs.
--- Run: lune run tests/balance [seed]
+-- Run: lune run tests/balance [seed] [nobase]
 local process = require("@lune/process")
 
 local Config = require("../src/shared/Config")
@@ -14,6 +14,8 @@ local AIM_ERROR = 1.3 -- studs, standard deviation
 local CRATE_SAFE_DEPTH = 40 -- goes for crates only when the horde is further away than this
 
 local seed = tonumber(process.args[1]) or 1
+local useBase = process.args[2] ~= "nobase"
+local seconds = 0
 
 -- Small seeded generator, so every run of this script gives the same result.
 local state = seed * 48271 % 2147483647
@@ -130,10 +132,18 @@ local function shop(profile): number
 				best, bestCost = track, cost
 			end
 		end
+		for _, building in Config.Base.order do
+			local cost = Economy.buildPrice(profile, building)
+			if useBase and cost and cost < bestCost and Economy.canBuild(profile, building) then
+				best, bestCost = building, cost
+			end
+		end
 		if not best then
 			return guns
 		end
-		Economy.buy(profile, best)
+		if not Economy.buy(profile, best) then
+			Economy.build(profile, best, seconds)
+		end
 		if best == "weapon" then
 			guns += 1
 		end
@@ -141,7 +151,7 @@ local function shop(profile): number
 end
 
 local profile = Economy.newProfile()
-local seconds, totalRuns = 0, 0
+local totalRuns = 0
 local gunLog = {}
 local firstRun = nil
 
@@ -195,6 +205,7 @@ while profile.level <= LAST_LEVEL do
 	end
 end
 
+print(`base: mine {profile.mine}, barracks {profile.barracks}, lab {profile.lab}, workshop {profile.workshop}`)
 print(firstRun)
 print("guns: " .. table.concat(gunLog, ", "))
 print(string.format("%.1f us per 1/60 step (%d steps, %.1f s of CPU)", stepTime / steps * 1e6, steps, stepTime))

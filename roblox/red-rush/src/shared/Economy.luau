@@ -17,6 +17,11 @@ export type Profile = {
 	income: number,
 	soldiers: number,
 	weapon: number,
+	mine: number, -- buildings in the base, 0 = not built
+	barracks: number,
+	lab: number,
+	workshop: number,
+	mineAt: number, -- unix time when the mine was last emptied
 }
 
 export type Loadout = {
@@ -25,6 +30,8 @@ export type Loadout = {
 	income: number,
 	soldiers: number,
 	weapon: number,
+	towers: number, -- towers standing from the start
+	meter: number, -- how fast the tower meter fills
 }
 
 local Economy = {}
@@ -46,6 +53,11 @@ function Economy.newProfile(): Profile
 		income = 1,
 		soldiers = 1,
 		weapon = 1,
+		mine = 0,
+		barracks = 0,
+		lab = 0,
+		workshop = 0,
+		mineAt = 0,
 	}
 end
 
@@ -84,11 +96,13 @@ end
 
 function Economy.loadout(profile: Profile): Loadout
 	return {
-		damage = 1.17 ^ (profile.damage - 1),
+		damage = 1.17 ^ (profile.damage - 1) * (1 + Config.Base.barracksDamage * profile.barracks),
 		rate = 1 + 0.09 * (profile.rate - 1),
 		income = 1 + 0.25 * (profile.income - 1),
 		soldiers = profile.soldiers,
 		weapon = profile.weapon,
+		towers = profile.workshop,
+		meter = 1 + Config.Base.labMeter * profile.lab,
 	}
 end
 
@@ -125,6 +139,69 @@ function Economy.claimDaily(profile: Profile, now: number): (number?, number?)
 	profile.dailyDay = now // 86400
 	profile.dailyCount += 1
 	return coins, gems
+end
+
+function Economy.baseOpen(profile: Profile): boolean
+	return profile.level >= Config.Base.openLevel
+end
+
+-- The price in coins of the next level of a building, or nil when it is as large as it gets.
+function Economy.buildPrice(profile: Profile, building: string): number?
+	local rules = Config.Base.buildings[building]
+	local owned = (profile :: any)[building] :: number
+	return if owned < rules.max then math.floor(rules.base * rules.growth ^ owned) else nil
+end
+
+function Economy.canBuild(profile: Profile, building: string): boolean
+	local cost = Economy.buildPrice(profile, building)
+	return Economy.baseOpen(profile) and cost ~= nil and profile.coins >= cost
+end
+
+function Economy.minePerHour(profile: Profile): number
+	if profile.mine < 1 then
+		return 0
+	end
+	local rules = Config.Base
+	return Economy.chestCoins(profile) * (rules.mineFirst + rules.mineStep * (profile.mine - 1))
+end
+
+-- Coins waiting in the mine.
+function Economy.mineCoins(profile: Profile, now: number): number
+	local hours = math.clamp((now - profile.mineAt) / 3600, 0, Config.Base.mineHours)
+	return math.floor(Economy.minePerHour(profile) * hours)
+end
+
+function Economy.mineFull(profile: Profile, now: number): boolean
+	return profile.mine > 0 and now - profile.mineAt >= Config.Base.mineHours * 3600
+end
+
+-- Empties the mine and returns the coins. Nothing happens while there is less than one coin.
+function Economy.collectMine(profile: Profile, now: number): number
+	local coins = Economy.mineCoins(profile, now)
+	if coins > 0 then
+		profile.coins += coins
+		profile.mineAt = now
+	end
+	return coins
+end
+
+function Economy.build(profile: Profile, building: string, now: number): boolean
+	if not table.find(Config.Base.order, building) or not Economy.canBuild(profile, building) then
+		return false
+	end
+	local cost = Economy.buildPrice(profile, building) :: number
+	if building == "mine" then
+		-- Pay out at the old speed first, so waiting coins are never lost or multiplied.
+		if profile.mine == 0 then
+			profile.mineAt = now - Config.Base.mineHeadStart
+		else
+			Economy.collectMine(profile, now)
+		end
+	end
+	profile.coins -= cost
+	local data = profile :: any
+	data[building] += 1
+	return true
 end
 
 -- How many gem milestones lie between two progress values.

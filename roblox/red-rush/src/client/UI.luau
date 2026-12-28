@@ -21,6 +21,9 @@ export type Callbacks = {
 	chest: () -> (),
 	daily: () -> (),
 	pick: (choice: string) -> (),
+	base: (open: boolean) -> (),
+	build: (building: string) -> (),
+	collect: () -> (),
 	continue: () -> (),
 }
 
@@ -29,6 +32,7 @@ export type InputKind = "touch" | "keyboard" | "gamepad"
 export type UI = {
 	setProfile: (self: UI, profile: Economy.Profile, clockOffset: number) -> (),
 	showHome: (self: UI) -> (),
+	showBase: (self: UI) -> (),
 	showRun: (self: UI, levelNumber: number) -> (),
 	showResult: (self: UI, result: Rewards.Result) -> (),
 	updateRun: (
@@ -63,6 +67,43 @@ local DESIGN_WIDTH = 390
 local DESIGN_HEIGHT = 500 -- the least height every screen fits in
 local COLUMN_WIDTH = 480 -- menus never get wider than this
 local TOPBAR_HEIGHT = 58
+
+-- Icon, name and effect of each building in the base.
+type BuildingStyle = { icon: string, title: string, pitch: string, effect: (profile: Economy.Profile) -> string }
+local BUILDINGS: { [string]: BuildingStyle } = {
+	mine = {
+		icon = "coin",
+		title = "MINE",
+		pitch = "Digs coins for you",
+		effect = function(profile)
+			return Format.short(Economy.minePerHour(profile)) .. " per hour"
+		end,
+	},
+	barracks = {
+		icon = "damage",
+		title = "BARRACKS",
+		pitch = "More damage",
+		effect = function(profile)
+			return `+{math.floor(Config.Base.barracksDamage * profile.barracks * 100 + 0.5)}% damage`
+		end,
+	},
+	lab = {
+		icon = "rate",
+		title = "LAB",
+		pitch = "Faster tower meter",
+		effect = function(profile)
+			return `+{math.floor(Config.Base.labMeter * profile.lab * 100 + 0.5)}% meter`
+		end,
+	},
+	workshop = {
+		icon = "tower",
+		title = "WORKSHOP",
+		pitch = "Start with a tower",
+		effect = function(profile)
+			return if profile.workshop == 1 then "1 free tower" else `{profile.workshop} free towers`
+		end,
+	},
+}
 
 -- What the hints say for each way of playing.
 local STEER_HINTS = {
@@ -500,6 +541,29 @@ function UI.new(callbacks: Callbacks): UI
 		Parent = home,
 	}, { pulse })
 	playButton.Parent = playHolder
+
+	-- The way into the base sits next to PLAY once it is open.
+	local baseBadge = box({
+		BackgroundColor3 = RED,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -5, 0, 4),
+		Size = UDim2.fromOffset(22, 22),
+		ZIndex = 2,
+		Visible = false,
+	}, { corner(11), outline(2), label({ Text = "!" }) })
+	local baseButton = button({ BackgroundColor3 = GOLD, Size = UDim2.fromOffset(92, 80) }, 20, {
+		Icons.new("tower", UDim2.new(0.5, -31, 0, -10), UDim2.fromOffset(62, 62)),
+		label({ Text = "BASE", Position = UDim2.new(0, 6, 1, -31), Size = UDim2.new(1, -12, 0, 24) }),
+		baseBadge,
+	})
+	baseButton.AnchorPoint = Vector2.new(0, 1)
+	baseButton.Position = UDim2.new(0.5, 80, 1, -168)
+	baseButton.Visible = false
+	baseButton.Parent = home
+	baseButton.Activated:Connect(guard(function()
+		callbacks.base(true)
+	end))
 	playButton.Activated:Connect(guard(callbacks.play))
 	TweenService:Create(
 		pulse,
@@ -574,6 +638,129 @@ function UI.new(callbacks: Callbacks): UI
 			icon = icon,
 			price = price,
 			priceIcon = priceIcon, chip = chip, badge = badge }
+	end
+
+	---------------------------------------------------------------------------
+	-- Base
+
+	local baseLayer = layer(COLUMN_WIDTH, 2)
+	baseLayer.Visible = false
+	local baseCoinsPill, baseCoins = pill({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) }, "coin")
+	baseCoinsPill.Parent = baseLayer
+	label({
+		Text = "YOUR BASE",
+		TextColor3 = GOLD,
+		Position = UDim2.new(0, 60, 0, 0),
+		Size = UDim2.new(1, -190, 0, 34),
+		Parent = baseLayer,
+	})
+	local leaveButton = button({ BackgroundColor3 = RED, Size = UDim2.fromOffset(48, 44) }, 14, {
+		Icons.new("cross", UDim2.fromScale(0.18, 0.12), UDim2.fromScale(0.64, 0.68)),
+	})
+	leaveButton.Position = UDim2.fromOffset(2, 0)
+	leaveButton.Parent = baseLayer
+	leaveButton.Activated:Connect(guard(function()
+		callbacks.base(false)
+	end))
+
+	local collectText = label({ Position = UDim2.fromOffset(60, 10), Size = UDim2.new(1, -72, 1, -22) })
+	local collectButton = button({ BackgroundColor3 = GREEN }, 18, {
+		Icons.new("coin", UDim2.fromOffset(8, 3), UDim2.fromOffset(48, 48)),
+		collectText,
+	})
+	collectButton.AnchorPoint = Vector2.new(0.5, 1)
+	collectButton.Position = UDim2.new(0.5, 0, 1, -172)
+	collectButton.Size = UDim2.fromOffset(250, 56)
+	collectButton.Visible = false
+	collectButton.Parent = baseLayer
+	collectButton.Activated:Connect(guard(callbacks.collect))
+
+	type Plot = { button: TextButton, title: TextLabel, effect: TextLabel, price: TextLabel, coin: GuiObject, chip: Frame }
+	local plots: { [string]: Plot } = {}
+	for index, name in Config.Base.order do
+		local style = BUILDINGS[name]
+		local title = label({
+			Position = UDim2.fromOffset(56, 6),
+			Size = UDim2.new(1, -62, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+		local effect = label({
+			Position = UDim2.fromOffset(56, 26),
+			Size = UDim2.new(1, -62, 0, 17),
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+		local price = label({ Position = UDim2.fromOffset(26, 3), Size = UDim2.new(1, -32, 1, -6) })
+		local coin = Icons.new("coin", UDim2.fromOffset(2, 1), UDim2.fromOffset(22, 22))
+		local chip = box({
+			BackgroundColor3 = GREY,
+			BackgroundTransparency = 0,
+			Position = UDim2.fromOffset(56, 45),
+			Size = UDim2.fromOffset(92, 24),
+		}, { corner(8), coin, price })
+		local plotButton = button({ BackgroundColor3 = BLUE }, 14, {
+			Icons.new(style.icon, UDim2.fromOffset(4, 12), UDim2.fromOffset(48, 48)),
+			title,
+			effect,
+			chip,
+		})
+		local column, line = (index - 1) % 2, (index - 1) // 2
+		plotButton.Position = UDim2.new(column / 2, if column == 0 then 2 else 4, 1, -164 + line * 82)
+		plotButton.Size = UDim2.new(0.5, -6, 0, 76)
+		plotButton.Parent = baseLayer
+		plotButton.Activated:Connect(guard(function()
+			if not profile then
+				return
+			end
+			if Economy.canBuild(profile, name) then
+				callbacks.build(name)
+			elseif Economy.buildPrice(profile, name) then
+				toast("Not enough coins")
+			end
+		end))
+		plots[name] = { button = plotButton, title = title, effect = effect, price = price, coin = coin, chip = chip }
+	end
+
+	local function updateMine()
+		if not profile then
+			return
+		end
+		local now = os.time() + clockOffset
+		local waiting = Economy.mineCoins(profile, now)
+		collectButton.Visible = profile.mine > 0
+		collectButton.BackgroundColor3 = if waiting > 0 then GREEN else GREY
+		collectText.Text = if Economy.mineFull(profile, now)
+			then `FULL! +{Format.short(waiting)}`
+			elseif waiting > 0 then `COLLECT {Format.short(waiting)}`
+			else "DIGGING..."
+		local ready = Economy.mineFull(profile, now)
+		for _, name in Config.Base.order do
+			ready = ready or Economy.canBuild(profile, name)
+		end
+		baseBadge.Visible = ready
+	end
+
+	local function updateBase()
+		if not profile then
+			return
+		end
+		local open = Economy.baseOpen(profile)
+		baseButton.Visible = open
+		playHolder.Position = UDim2.new(0.5, if open then -52 else 0, 1, -166)
+		baseCoins.Text = Format.short(profile.coins)
+		for name, plot in plots do
+			local style = BUILDINGS[name]
+			local owned = (profile :: any)[name] :: number
+			local cost = Economy.buildPrice(profile, name)
+			plot.title.Text = if owned > 0 then `{style.title} {owned}` else style.title
+			plot.effect.Text = if owned > 0 then style.effect(profile) else style.pitch
+			plot.coin.Visible = cost ~= nil
+			plot.price.Text = if cost then Format.short(cost) else "MAX"
+			plot.chip.BackgroundColor3 = if not cost
+				then GOLD
+				elseif Economy.canBuild(profile, name) then GREEN
+				else GREY
+		end
+		updateMine()
 	end
 
 	---------------------------------------------------------------------------
@@ -764,10 +951,11 @@ function UI.new(callbacks: Callbacks): UI
 	local function show(screen: Frame)
 		dailyLayer.Visible = false
 		home.Visible = screen == home
+		baseLayer.Visible = screen == baseLayer
 		hud.Visible = screen == hud
 		resultLayer.Visible = screen == resultLayer
 		dim.Visible = screen == resultLayer
-		setFocus(if screen == home then playButton elseif screen == resultLayer then continueButton else nil)
+		setFocus(if screen == home then playButton elseif screen == resultLayer then continueButton elseif screen == baseLayer then plots.mine.button else nil)
 	end
 
 	---------------------------------------------------------------------------
@@ -814,6 +1002,13 @@ function UI.new(callbacks: Callbacks): UI
 		end
 		updateChest()
 		updateDaily()
+		updateBase()
+	end
+
+	function ui.showBase(_self: UI)
+		runNumber += 1
+		show(baseLayer)
+		updateMine()
 	end
 
 	function ui.showHome(_self: UI)
@@ -951,6 +1146,7 @@ function UI.new(callbacks: Callbacks): UI
 	function ui.tick(_self: UI)
 		updateChest()
 		updateDaily()
+		updateMine()
 	end
 
 	function ui.toast(_self: UI, text: string)
@@ -981,6 +1177,8 @@ function UI.new(callbacks: Callbacks): UI
 			closeDaily()
 		elseif resultLayer.Visible then
 			callbacks.continue()
+		elseif baseLayer.Visible then
+			callbacks.collect()
 		elseif home.Visible then
 			callbacks.play()
 		end
@@ -989,6 +1187,8 @@ function UI.new(callbacks: Callbacks): UI
 	function ui.back(_self: UI)
 		if dailyLayer.Visible then
 			closeDaily()
+		elseif baseLayer.Visible then
+			callbacks.base(false)
 		end
 	end
 

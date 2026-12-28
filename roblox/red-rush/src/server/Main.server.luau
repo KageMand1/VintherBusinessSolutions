@@ -105,6 +105,18 @@ function actions.daily(_, profile)
 	return coins ~= nil, { coins = coins, gems = gems }
 end
 
+function actions.build(_, profile, building)
+	if type(building) ~= "string" then
+		return false, nil
+	end
+	return Economy.build(profile, building, os.time()), nil
+end
+
+function actions.collect(_, profile)
+	local coins = Economy.collectMine(profile, os.time())
+	return coins > 0, { coins = coins }
+end
+
 local function invoke(player: Player, action: unknown, argument: unknown): Reply
 	local allowed = allow(player)
 	local profile = PlayerData.get(player)

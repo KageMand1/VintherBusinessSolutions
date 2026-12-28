@@ -29,7 +29,7 @@ Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig 
 |---|---|---|
 | ✅ Flere bosser med hvert sit trick (fem på skift) | Man vil se den næste | mellem |
 | ✅ Tårne og armbrøster, man vælger under kampen | Flere valg i hver runde | mellem |
-| Base mellem runderne, som i Kingshot | Man bygger noget, der bliver stående | stor |
+| ✅ Base mellem runderne (første version: mine, kaserne, laboratorium, værksted) | Man bygger noget, der bliver stående | stor |
 | Skins til soldater og våben | Samling og stil | mellem |
 | Rangliste med venner | Man vil slå hinanden | mellem |
 
