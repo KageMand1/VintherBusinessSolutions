@@ -12,6 +12,7 @@ local Sim = require(Shared.Sim)
 local Format = require(Shared.Format)
 local Economy = require(Shared.Economy)
 local BaseView = require(script.Parent.BaseView)
+local Crossbow = require(script.Parent.Crossbow)
 local Figures = require(script.Parent.Figures)
 
 type Figure = Figures.Figure
@@ -65,8 +66,15 @@ type Puff = {
 }
 -- Red circle on the road and the bomb on its way down to it.
 type BombView = { ring: Part, core: Part, ball: Part }
--- A crossbow tower. Parts from turnFrom and up follow the aim.
-type TowerView = { parts: { BasePart }, offsets: { CFrame }, turnFrom: number, age: number, kick: number }
+-- A crossbow tower. The role of a part says how it moves.
+type TowerView = {
+	parts: { BasePart },
+	offsets: { CFrame },
+	roles: { Crossbow.Role },
+	age: number,
+	kick: number,
+	reload: number,
+}
 type Flash = { part: Part, left: number }
 type Scroller = { part: BasePart, offset: CFrame, depth: number, length: number, rise: number }
 type Ghosts = { enemies: { Sim.Enemy }, barrels: { Sim.Barrel }, gates: { Sim.Gate }, arch: Sim.Arch? }
@@ -75,6 +83,7 @@ local ROAD = Config.Road
 local ROAD_NEAR, ROAD_FAR = -40, 700 -- the road runs on until the haze hides it
 local MARKS_LENGTH = 340 -- lane dashes and posts repeat over this length
 local PROPS_LENGTH = 455 -- towers and banners
+local RELOAD_SECONDS = 0.28 -- how long a crossbow is empty after a shot
 local GROUND = -30 -- the water or sand far below the bridge
 local CITY_LENGTH = 440 -- houses and office towers
 local CITY_RISE = 80
@@ -563,25 +572,17 @@ local function drawBombs(self: any, bombs: { Sim.Bomb })
 end
 
 local function newTower(parent: Instance): TowerView
-	local view: TowerView = { parts = {}, offsets = {}, turnFrom = 0, age = 0, kick = 0 }
-	local function add(size: Vector3, offset: CFrame, color: Color3)
-		table.insert(view.parts, Figures.part(parent, size, color))
+	local view: TowerView = { parts = {}, offsets = {}, roles = {}, age = 0, kick = 0, reload = 0 }
+	Crossbow.build(function(role, size, offset, color, material, round)
+		local part = Figures.part(parent, size, color, material)
+		if round then
+			part.Shape = Enum.PartType.Cylinder
+		end
+		part.CastShadow = role == "stand" or role == "bow"
+		table.insert(view.parts, part)
 		table.insert(view.offsets, offset)
-	end
-	local stone, blue = Color3.fromRGB(214, 208, 198), Color3.fromRGB(50, 110, 235)
-	local wood, gold = Color3.fromRGB(150, 92, 50), Color3.fromRGB(255, 200, 50)
-	add(Vector3.new(2.6, 3.4, 2.6), CFrame.new(0, 1.7, 0), stone)
-	add(Vector3.new(3.2, 0.7, 3.2), CFrame.new(0, 3.7, 0), blue)
-	view.turnFrom = #view.parts + 1
-	-- The crossbow, seen from its own turning point.
-	add(Vector3.new(0.6, 0.6, 3.6), CFrame.new(0, 0, -0.3), wood)
-	for _, side in { -1, 1 } do
-		add(
-			Vector3.new(2.3, 0.4, 0.5),
-			CFrame.new(side * 1.1, 0, -1.4) * CFrame.Angles(0, side * math.rad(-25), 0),
-			gold
-		)
-	end
+		table.insert(view.roles, role)
+	end)
 	return view
 end
 
@@ -589,17 +590,25 @@ local function drawTowers(self: any, towers: { Sim.Tower }, dt: number)
 	for i, tower in towers do
 		local view = self.towers[i]
 		if i > self.shownTowers then
-			view.age, view.kick = 0, 0
+			view.age, view.kick, view.reload = 0, 0, 0
 		end
 		view.age += dt
 		view.kick = math.max(0, view.kick - dt * 5)
+		view.reload = math.max(0, view.reload - dt)
 		-- Rises out of the road with a small bounce.
 		local t = math.min(1, view.age / 0.35)
 		local y = -5 * (1 - t) + math.sin(t * math.pi) * 1.2
 		local root = CFrame.new(tower.x, y, -tower.depth)
-		local bow = root * CFrame.new(0, 4.5, 0) * CFrame.Angles(0, -tower.aim, 0) * CFrame.new(0, 0, view.kick)
+		local bow = root * CFrame.new(0, Crossbow.HEIGHT, 0) * CFrame.Angles(0, -tower.aim, 0) * CFrame.new(0, 0, view.kick)
 		for index, part in view.parts do
-			push(self, part, (if index >= view.turnFrom then bow else root) * view.offsets[index])
+			local role = view.roles[index]
+			if role == "stand" then
+				push(self, part, root * view.offsets[index])
+			elseif (role == "loose" and view.reload <= 0) or ((role == "drawn" or role == "bolt") and view.reload > 0) then
+				push(self, part, Figures.PARKED)
+			else
+				push(self, part, bow * view.offsets[index])
+			end
 		end
 	end
 	for i = #towers + 1, self.shownTowers do
@@ -1387,6 +1396,7 @@ function Stage.event(self: Stage, event: Sim.Event)
 			local spot = Config.Towers.spots[i]
 			if spot[1] == event.x and spot[2] == event.depth then
 				self.towers[i].kick = 0.6
+				self.towers[i].reload = RELOAD_SECONDS
 			end
 		end
 	elseif kind == "boom" then

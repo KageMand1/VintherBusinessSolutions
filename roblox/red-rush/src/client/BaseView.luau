@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Economy = require(Shared.Economy)
+local Crossbow = require(script.Parent.Crossbow)
 local Figures = require(script.Parent.Figures)
 
 type Piece = { part: BasePart, size: Vector3, offset: CFrame }
@@ -40,6 +41,8 @@ local GLASS = Color3.fromRGB(120, 240, 255)
 local WHITE = Color3.fromRGB(245, 245, 250)
 
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- cylinders lie on their side by default
+
+local TOWER_SCALE = 0.6
 
 type Add = (size: Vector3, offset: CFrame, color: Color3, shape: string?, neon: boolean?) -> ()
 
@@ -138,13 +141,16 @@ function BUILD.workshop(add, step)
 	-- One crossbow tower for each level.
 	for i = 1, math.min(2, (step + 1) // 2) do
 		local x = if i == 1 then 2 else -2
-		add(Vector3.new(1.6, 1.5, 1.6), at(x, 1.2, 3), STONE)
-		add(Vector3.new(2, 0.4, 2), at(x, 2.1, 3), BLUE)
-		add(Vector3.new(0.4, 0.4, 2.4), at(x, 2.7, 3), WOOD)
-		for _, side in { -1, 1 } do
-			local bow = at(x + side * 0.7, 2.7, 3.8) * CFrame.Angles(0, side * math.rad(25), 0)
-			add(Vector3.new(1.5, 0.3, 0.35), bow, GOLD)
-		end
+		Crossbow.build(function(role, size, offset, color, _, round)
+			if role == "loose" then
+				return
+			end
+			if role ~= "stand" then
+				offset = at(0, Crossbow.HEIGHT, 0) * CFrame.Angles(0, math.pi, 0) * offset
+			end
+			local small = CFrame.new(offset.Position * TOWER_SCALE) * offset.Rotation
+			add(size * TOWER_SCALE, at(x, 0.5, 3.4) * small, color, if round then "cylinder" else nil)
+		end)
 	end
 end
 
