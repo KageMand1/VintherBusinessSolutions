@@ -110,10 +110,25 @@ section("Base", function()
 	end
 	local loadout = Economy.loadout(profile)
 	check("base helps in a run", loadout.damage > plain.damage and loadout.meter > plain.meter)
+	check("crossbows shoot faster", loadout.towerRate > plain.towerRate and not plain.towerUnlocked and loadout.towerUnlocked)
 	check("towers fit on the road", loadout.towers <= #Config.Towers.spots)
 	check("run starts with the towers", #Sim.new(1, loadout).towers == loadout.towers)
 	profile.coins = 0
 	check("refuses when poor", not Economy.canBuild(profile, "mine"))
+end)
+
+section("Shop", function()
+	local profile = Economy.newProfile()
+	for _, item in Config.Shop do
+		local before = table.clone(profile)
+		local coins = Economy.itemCoins(profile, item)
+		check(item.name .. " is found", Economy.shopItem(item.name) == item and not Economy.ownsItem(profile, item))
+		Economy.grantItem(profile, item)
+		check(item.name .. " pays", profile.coins == before.coins + coins and profile.gems == before.gems + item.gems)
+		check(item.name .. " is owned when sold once", Economy.ownsItem(profile, item) == item.once)
+	end
+	check("2x coins doubles income", Economy.loadout(profile).income == 2 * Economy.loadout(Economy.newProfile()).income)
+	check("unknown item", Economy.shopItem("level") == nil and Economy.shopItem(nil) == nil)
 end)
 
 local function snapshot(level): string
@@ -245,7 +260,7 @@ end
 
 section("Arch", function()
 	local function most(aim: boolean): (number, number)
-		local loadout = { damage = 1e6, rate = 1, income = 1, soldiers = 5, weapon = 1, towers = 0, meter = 1 }
+		local loadout = { damage = 1e6, rate = 1, income = 1, soldiers = 5, weapon = 1, towers = 0, towerRate = 1, towerUnlocked = true, meter = 1 }
 		local sim = Sim.new(1, loadout)
 		local runners, copies = 0, 0
 		while sim.state == "running" and sim.time < 20 do
@@ -268,7 +283,7 @@ section("Arch", function()
 end)
 
 section("Towers", function()
-	local loadout = { damage = 1, rate = 1, income = 1, soldiers = 5, weapon = 1, towers = 0, meter = 1 }
+	local loadout = { damage = 1, rate = 1, income = 1, soldiers = 5, weapon = 1, towers = 0, towerRate = 1, towerUnlocked = true, meter = 1 }
 	local value = Economy.levelCoinValue(1)
 	local sim = Sim.new(1, loadout)
 	check("pick refused on an empty meter", not Sim.pick(sim, "tower") and Sim.pickCharge(sim) == 0)
@@ -308,7 +323,7 @@ end)
 section("Bosses", function()
 	-- Jumps to the boss and keeps the squad where aim says.
 	local function fight(levelNumber: number, seconds: number, damage: number, aim: (any) -> number)
-		local loadout = { damage = damage, rate = 1, income = 1, soldiers = 20, weapon = 1, towers = 0, meter = 1 }
+		local loadout = { damage = damage, rate = 1, income = 1, soldiers = 20, weapon = 1, towers = 0, towerRate = 1, towerUnlocked = true, meter = 1 }
 		local sim = Sim.new(levelNumber, loadout)
 		sim.time = sim.level.seconds
 		sim.nextSpawn, sim.nextBarrel, sim.nextGate, sim.nextArch = #sim.level.spawns, 99, 99, 99
@@ -367,7 +382,7 @@ section("Bosses", function()
 end)
 
 section("Sim", function()
-	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons, towers = 0, meter = 1 }
+	local strong = { damage = 50, rate = 3, income = 1, soldiers = 40, weapon = #Config.Weapons, towers = 0, towerRate = 1, towerUnlocked = true, meter = 1 }
 	local weak = Economy.loadout(Economy.newProfile())
 	for _, case in { { 1, weak }, { 5, weak }, { 1, strong }, { 12, strong } } do
 		local number, loadout = case[1] :: number, case[2] :: Economy.Loadout

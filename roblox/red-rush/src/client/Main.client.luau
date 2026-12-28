@@ -1,7 +1,9 @@
 --!strict
 -- Runs the game on the player's device: home screen -> run -> result -> home screen.
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
@@ -18,6 +20,8 @@ local Stage = require(script.Parent.Stage)
 local UI = require(script.Parent.UI)
 
 local Action = ReplicatedStorage:WaitForChild("Action") :: RemoteFunction
+
+local ProfileChanged = ReplicatedStorage:WaitForChild("ProfileChanged") :: RemoteEvent
 
 local MAX_STEPS_PER_FRAME = 6 -- on a very slow device the game slows down instead of freezing
 local LOAD_RETRY_SECONDS = 2
@@ -61,6 +65,22 @@ local function request(action: string, argument: any?): any
 	return reply
 end
 
+-- Bought items arrive here, because Roblox confirms them to the server and not to the game window.
+local function thank(name: string)
+	local item = Economy.shopItem(name)
+	if item then
+		Sfx.play("won")
+		ui:toast("Thank you! You got: " .. item.title)
+	end
+end
+
+ProfileChanged.OnClientEvent:Connect(function(newProfile, now, name)
+	profile = newProfile
+	clockOffset = now - os.time()
+	ui:setProfile(profile, clockOffset)
+	thank(name)
+end)
+
 local function goHome()
 	sim = nil
 	inBase = false
@@ -83,7 +103,7 @@ local function play()
 	celebrated = false
 	stage:clear()
 	stage:setLevel(reply.level)
-	ui:showRun(reply.level)
+	ui:showRun(reply.level, reply.loadout.towerUnlocked)
 	sim = newSim
 end
 
@@ -101,7 +121,36 @@ local function endRun(finished: Sim.Sim)
 	end
 end
 
+local function pick(choice: string)
+	if not sim then
+		return
+	end
+	if choice == "tower" and not sim.loadout.towerUnlocked then
+		ui:toast(if Economy.baseOpen(profile) then "Buy crossbows in your base" else "Win this level to open your base")
+	else
+		Sim.pick(sim, choice)
+	end
+end
+
+local function buyItem(name: string)
+	local item = Economy.shopItem(name)
+	local player = Players.LocalPlayer
+	if not item or Economy.ownsItem(profile, item) then
+		return
+	elseif item.id == 0 then
+		local reply = request("try", name)
+		if reply and reply.ok then
+			thank(name)
+		end
+	elseif item.kind == "pass" then
+		MarketplaceService:PromptGamePassPurchase(player, item.id)
+	else
+		MarketplaceService:PromptProductPurchase(player, item.id)
+	end
+end
+
 ui = UI.new({
+	shop = buyItem,
 	play = play,
 	continue = goHome,
 	buy = function(track)
@@ -111,9 +160,7 @@ ui = UI.new({
 		end
 	end,
 	pick = function(choice)
-		if sim then
-			Sim.pick(sim, choice)
-		end
+		pick(choice)
 	end,
 	daily = function()
 		local reply = request("daily")
@@ -245,9 +292,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonX then
-		Sim.pick(current, "tower")
+		pick("tower")
 	elseif input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonB then
-		Sim.pick(current, "soldiers")
+		pick("soldiers")
 	end
 end)
 

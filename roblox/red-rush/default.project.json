@@ -5,6 +5,7 @@
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
       "Action": { "$className": "RemoteFunction" },
+      "ProfileChanged": { "$className": "RemoteEvent" },
       "Models": { "$path": { "optional": "assets/Models.rbxm" } }
     },
     "ServerScriptService": {

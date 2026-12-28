@@ -8,25 +8,26 @@ local Sfx = {}
 -- small marks sounds that come in streams. They share one short pause, so a big fight is lively but never a wall of noise.
 type Effect = { id: string, volume: number, speed: number, gap: number, small: boolean? }
 
--- gap is the shortest time between two plays
+-- The files differ a lot in loudness, so volume is set from their measured peak: a file twice as loud gets half
+-- the volume. gap is the shortest time between two plays.
 local EFFECTS: { [string]: Effect } = {
-	shot = { id = "rbxasset://sounds/snap.mp3", volume = 0.07, speed = 1.6, gap = 0.16, small = true },
+	shot = { id = "rbxasset://sounds/paintball.wav", volume = 0.025, speed = 1.35, gap = 0.16, small = true },
 	kill = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.05, speed = 1.8, gap = 0.22, small = true },
-	copy = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.05, speed = 2.4, gap = 0.4, small = true },
-	block = { id = "rbxasset://sounds/snap.mp3", volume = 0.1, speed = 2.6, gap = 0.3, small = true },
-	bolt = { id = "rbxasset://sounds/snap.mp3", volume = 0.1, speed = 0.9, gap = 0.3, small = true },
-	["break"] = { id = "rbxasset://sounds/snap.mp3", volume = 0.35, speed = 0.6, gap = 0.1 },
+	copy = { id = "rbxasset://sounds/switch.wav", volume = 0.14, speed = 1.4, gap = 0.4, small = true },
+	block = { id = "rbxasset://sounds/unsheath.wav", volume = 0.06, speed = 1.6, gap = 0.4, small = true },
+	bolt = { id = "rbxasset://sounds/snap.mp3", volume = 0.05, speed = 0.8, gap = 0.3, small = true },
+	["break"] = { id = "rbxasset://sounds/collide.wav", volume = 0.09, speed = 1.2, gap = 0.1 },
 	reward = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.25, speed = 1.2, gap = 0.1 },
-	stream = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.25, speed = 0.7, gap = 0.1 },
-	call = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.25, speed = 0.5, gap = 0.1 },
-	throw = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.18, speed = 1, gap = 0.1 },
-	boom = { id = "rbxasset://sounds/snap.mp3", volume = 0.45, speed = 0.3, gap = 0.1 },
-	tower = { id = "rbxasset://sounds/snap.mp3", volume = 0.4, speed = 0.45, gap = 0.1 },
-	won = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.35, speed = 0.9, gap = 0 },
-	lost = { id = "rbxasset://sounds/snap.mp3", volume = 0.35, speed = 0.25, gap = 0 },
-	hurt = { id = "rbxasset://sounds/snap.mp3", volume = 0.3, speed = 0.4, gap = 0.25 },
-	boss = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.3, speed = 0.35, gap = 0 },
-	buy = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.2, speed = 1.5, gap = 0.05 },
+	stream = { id = "rbxasset://sounds/victory.wav", volume = 0.2, speed = 1.5, gap = 0.5 },
+	call = { id = "rbxasset://sounds/bass.wav", volume = 0.12, speed = 0.8, gap = 0.3 },
+	throw = { id = "rbxasset://sounds/Launching rocket.wav", volume = 0.08, speed = 1.2, gap = 0.3 },
+	boom = { id = "rbxasset://sounds/impact_explosion_03.mp3", volume = 0.17, speed = 1, gap = 0.2 },
+	tower = { id = "rbxasset://sounds/hit.wav", volume = 0.15, speed = 0.8, gap = 0.1 },
+	won = { id = "rbxasset://sounds/victory.wav", volume = 0.35, speed = 1, gap = 0 },
+	lost = { id = "rbxasset://sounds/bass.wav", volume = 0.15, speed = 0.6, gap = 0 },
+	hurt = { id = "rbxasset://sounds/action_jump_land.mp3", volume = 0.8, speed = 0.8, gap = 0.25 },
+	boss = { id = "rbxasset://sounds/bass.wav", volume = 0.17, speed = 0.7, gap = 0 },
+	buy = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.22, speed = 1.5, gap = 0.05 },
 }
 local SMALL_GAP = 0.07
 

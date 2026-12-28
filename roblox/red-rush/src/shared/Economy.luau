@@ -23,6 +23,9 @@ export type Profile = {
 	workshop: number,
 	mineAt: number, -- unix time when the mine was last emptied
 	sound: number, -- volume the player chose, 0 to 10
+	starter: number, -- 1 once this shop item is bought
+	doubleCoins: number, -- 1 for owners of the pass
+	receipts: { string }, -- purchases already handed out, so none is paid out twice
 }
 
 export type Loadout = {
@@ -31,7 +34,9 @@ export type Loadout = {
 	income: number,
 	soldiers: number,
 	weapon: number,
-	towers: number, -- towers standing from the start
+	towers: number, -- crossbows standing from the start
+	towerRate: number, -- how fast the crossbows shoot
+	towerUnlocked: boolean, -- crossbows can be picked in a run once they are bought in the base
 	meter: number, -- how fast the tower meter fills
 }
 
@@ -60,6 +65,9 @@ function Economy.newProfile(): Profile
 		workshop = 0,
 		mineAt = 0,
 		sound = Config.SoundLevel,
+		starter = 0,
+		doubleCoins = 0,
+		receipts = {},
 	}
 end
 
@@ -96,14 +104,27 @@ function Economy.buy(profile: Profile, track: string): boolean
 	return true
 end
 
+-- How many crossbows stand ready at the start of a run.
+function Economy.crossbows(profile: Profile): number
+	local count = 0
+	for _, level in Config.Base.crossbowLevels do
+		if profile.workshop >= level then
+			count += 1
+		end
+	end
+	return count
+end
+
 function Economy.loadout(profile: Profile): Loadout
 	return {
 		damage = 1.17 ^ (profile.damage - 1) * (1 + Config.Base.barracksDamage * profile.barracks),
 		rate = 1 + 0.09 * (profile.rate - 1),
-		income = 1 + 0.25 * (profile.income - 1),
+		income = (1 + 0.25 * (profile.income - 1)) * (if profile.doubleCoins > 0 then 2 else 1),
 		soldiers = profile.soldiers,
 		weapon = profile.weapon,
-		towers = profile.workshop,
+		towers = Economy.crossbows(profile),
+		towerRate = 1 + Config.Base.crossbowRate * math.max(0, profile.workshop - 1),
+		towerUnlocked = profile.workshop > 0,
 		meter = 1 + Config.Base.labMeter * profile.lab,
 	}
 end
@@ -204,6 +225,34 @@ function Economy.build(profile: Profile, building: string, now: number): boolean
 	local data = profile :: any
 	data[building] += 1
 	return true
+end
+
+function Economy.shopItem(name: any): Config.ShopItem?
+	for _, item in Config.Shop do
+		if item.name == name then
+			return item
+		end
+	end
+	return nil
+end
+
+-- True for an item that can only be bought once and already is.
+function Economy.ownsItem(profile: Profile, item: Config.ShopItem): boolean
+	return item.once and (profile :: any)[item.name] > 0
+end
+
+function Economy.itemCoins(profile: Profile, item: Config.ShopItem): number
+	return item.chests * Economy.chestCoins(profile)
+end
+
+-- Hands out a bought item.
+function Economy.grantItem(profile: Profile, item: Config.ShopItem)
+	profile.coins += Economy.itemCoins(profile, item)
+	profile.gems += item.gems
+	if item.once then
+		local data = profile :: any
+		data[item.name] = 1
+	end
 end
 
 -- How many gem milestones lie between two progress values.

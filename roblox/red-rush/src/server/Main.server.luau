@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Rewards = require(ReplicatedStorage.Shared.Rewards)
 local PlayerData = require(script.Parent.PlayerData)
+local Shop = require(script.Parent.Shop)
 
 local LOAD_WAIT_SECONDS = 20
 local REQUESTS_PER_SECOND = 10
@@ -125,6 +126,11 @@ function actions.sound(_, profile, level)
 	return true, nil
 end
 
+-- Only answers yes in Studio, for shop items without an id.
+function actions.try(_, profile, name)
+	return Shop.try(profile, name), nil
+end
+
 local function invoke(player: Player, action: unknown, argument: unknown): Reply
 	local allowed = allow(player)
 	local profile = PlayerData.get(player)
@@ -152,11 +158,13 @@ local function join(player: Player)
 	local profile = PlayerData.load(player)
 	if profile then
 		showLevel(player, profile)
+		Shop.checkPasses(player, profile)
 	end
 end
 
 Players.CharacterAutoLoads = false
 PlayerData.start()
+Shop.start()
 
 local remote = ReplicatedStorage:WaitForChild("Action") :: RemoteFunction
 remote.OnServerInvoke = invoke

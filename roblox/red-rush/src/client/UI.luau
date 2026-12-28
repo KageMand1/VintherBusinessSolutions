@@ -2,6 +2,8 @@
 -- All screens of the game, built in code. Layout is in "design pixels" (a 390 wide phone) and one
 -- UIScale per layer makes it fit the real screen.
 
+local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,6 +22,7 @@ export type Callbacks = {
 	buy: (track: string) -> (),
 	chest: () -> (),
 	sound: (level: number) -> (),
+	shop: (name: string) -> (),
 	daily: () -> (),
 	pick: (choice: string) -> (),
 	base: (open: boolean) -> (),
@@ -35,7 +38,7 @@ export type UI = {
 	showHome: (self: UI) -> (),
 	setSound: (self: UI, level: number) -> (),
 	showBase: (self: UI) -> (),
-	showRun: (self: UI, levelNumber: number) -> (),
+	showRun: (self: UI, levelNumber: number, crossbows: boolean) -> (),
 	showResult: (self: UI, result: Rewards.Result) -> (),
 	updateRun: (
 		self: UI,
@@ -106,10 +109,11 @@ local BUILDINGS: { [string]: BuildingStyle } = {
 	},
 	workshop = {
 		icon = "tower",
-		title = "WORKSHOP",
-		pitch = "Start with a tower",
+		title = "CROSSBOWS",
+		pitch = "Shoot for you",
 		effect = function(profile)
-			return if profile.workshop == 1 then "1 free tower" else `{profile.workshop} free towers`
+			local speed = math.floor((Economy.loadout(profile).towerRate - 1) * 100 + 0.5)
+			return if speed > 0 then `{Economy.crossbows(profile)} ready, +{speed}% speed` else "1 ready in each run"
 		end,
 	},
 }
@@ -124,6 +128,15 @@ local PICK_KEYS = {
 	touch = { "", "" },
 	keyboard = { "Q", "E" },
 	gamepad = { "X", "B" },
+}
+
+local ROBUX = utf8.char(0xE002) .. " " -- the Robux sign in Roblox's own fonts
+local SHOP_ICONS: { [string]: string } = {
+	starter = "chest",
+	doubleCoins = "income",
+	coins = "coin",
+	gems = "gem",
+	manyGems = "gem",
 }
 
 local WHITE = Color3.new(1, 1, 1)
@@ -304,7 +317,7 @@ function UI.new(callbacks: Callbacks): UI
 	local home = layer(COLUMN_WIDTH, 2, WIDE_WIDTH)
 	local hud = layer(math.huge, 2) -- the run HUD hugs the screen edges to leave the road free
 	local resultLayer = layer(COLUMN_WIDTH, 3)
-	local toastLayer = layer(COLUMN_WIDTH, 4)
+	local toastLayer = layer(COLUMN_WIDTH, 6)
 
 	local function resize()
 		local size = gui.AbsoluteSize
@@ -618,6 +631,135 @@ function UI.new(callbacks: Callbacks): UI
 		closeDaily()
 	end))
 
+	---------------------------------------------------------------------------
+	-- Shop
+
+	local testing = RunService:IsStudio()
+	local shopButton = button({ BackgroundColor3 = GREEN, Size = UDim2.fromOffset(84, 80) }, 18, {
+		Icons.new("gem", UDim2.fromOffset(30, -8), UDim2.fromOffset(50, 50)),
+		Icons.new("coin", UDim2.fromOffset(4, 2), UDim2.fromOffset(44, 44)),
+		label({ Text = "SHOP", Position = UDim2.new(0, 4, 1, -30), Size = UDim2.new(1, -8, 0, 24) }),
+	})
+	shopButton.Parent = home
+	local shopLayer = layer(COLUMN_WIDTH, 5)
+	shopLayer.Visible = false
+	local shopClose = button({ BackgroundColor3 = RED }, 14, {
+		Icons.new("cross", UDim2.fromScale(0.16, 0.12), UDim2.fromScale(0.68, 0.68)),
+	})
+	shopClose.AnchorPoint = Vector2.new(1, 0)
+	shopClose.Position = UDim2.new(1, -8, 0, 8)
+	shopClose.Size = UDim2.fromOffset(44, 44)
+	type Offer = { item: Config.ShopItem, text: TextLabel, price: TextLabel, buy: TextButton, cost: number }
+	local offers: { Offer } = {}
+	local updateShop: () -> ()
+	for _, item in Config.Shop do
+		if item.id > 0 or testing then
+			local price = label({ Text = ROBUX .. item.price, Position = UDim2.fromScale(0.08, 0.14), Size = UDim2.fromScale(0.84, 0.68) })
+			table.insert(offers, {
+				item = item,
+				text = label({ TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(60, 32), Size = UDim2.new(1, -166, 0, 20) }),
+				price = price,
+				cost = item.price,
+				buy = button({ BackgroundColor3 = GREEN }, 12, { price }),
+			})
+		end
+	end
+	shopButton.Visible = #offers > 0
+	local shopPanel = box({
+		BackgroundColor3 = BLUE,
+		BackgroundTransparency = 0,
+		Active = true,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(360, 92 + #offers * 66),
+		Parent = shopLayer,
+	}, {
+		corner(24),
+		outline(5),
+		label({ Text = "SHOP", Position = UDim2.fromOffset(60, 10), Size = UDim2.new(1, -120, 0, 40) }),
+		label({
+			Text = if testing then "Test: free, no Robux is used" else "You can earn all of this by playing too",
+			Position = UDim2.new(0, 20, 1, -28),
+			Size = UDim2.new(1, -40, 0, 18),
+		}),
+		shopClose,
+	})
+	for index, offer in offers do
+		local item = offer.item
+		offer.buy.AnchorPoint = Vector2.new(1, 0.5)
+		offer.buy.Position = UDim2.new(1, -8, 0.5, 0)
+		offer.buy.Size = UDim2.fromOffset(90, 44)
+		box({
+			BackgroundColor3 = INK,
+			BackgroundTransparency = 0,
+			Position = UDim2.fromOffset(14, 58 + (index - 1) * 66),
+			Size = UDim2.new(1, -28, 0, 60),
+			Parent = shopPanel,
+		}, {
+			corner(14),
+			Icons.new(SHOP_ICONS[item.name], UDim2.fromOffset(6, 7), UDim2.fromOffset(46, 46)),
+			label({
+				Text = item.title,
+				TextColor3 = GOLD,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Position = UDim2.fromOffset(60, 7),
+				Size = UDim2.new(1, -166, 0, 24),
+			}),
+			offer.text,
+			offer.buy,
+		})
+		offer.buy.Activated:Connect(guard(function()
+			callbacks.shop(item.name)
+		end))
+		-- Roblox can sell at other prices in other countries, so the real one is looked up.
+		if item.id > 0 then
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return MarketplaceService:GetProductInfoAsync(item.id, if item.kind == "pass" then Enum.InfoType.GamePass else Enum.InfoType.Product)
+				end)
+				local cost = if ok and info then tonumber(info.PriceInRobux) else nil
+				if cost then
+					offer.cost = cost
+					updateShop()
+				end
+			end)
+		end
+	end
+
+	function updateShop()
+		if not profile then
+			return
+		end
+		for _, offer in offers do
+			local item = offer.item
+			local owned = Economy.ownsItem(profile, item)
+			local coins = Economy.itemCoins(profile, item)
+			offer.text.Text = if item.name == "doubleCoins"
+				then "All coins you earn, forever"
+				elseif coins > 0 and item.gems > 0 then `{Format.short(coins)} coins, {item.gems} gems`
+				elseif coins > 0 then `{Format.short(coins)} coins`
+				else "For more soldiers"
+			offer.price.Text = if owned then "OWNED" else ROBUX .. offer.cost
+			offer.buy.BackgroundColor3 = if owned then GREY else GREEN
+		end
+	end
+
+	local function openShop(open: boolean)
+		updateShop()
+		shopLayer.Visible = open
+		dim.Visible = open
+		home.Visible = not open
+		setFocus(if open then shopClose else playButton)
+	end
+	shopButton.Activated:Connect(guard(function()
+		if profile then
+			openShop(true)
+		end
+	end))
+	shopClose.Activated:Connect(function()
+		openShop(false)
+	end)
+
 	-- Grey until the saved progress has arrived.
 	local playText = label({ Text = "LOADING", Position = UDim2.fromScale(0.1, 0.12), Size = UDim2.fromScale(0.8, 0.76) })
 	playButton = button({ BackgroundColor3 = GREY }, 24, { playText })
@@ -673,6 +815,7 @@ function UI.new(callbacks: Callbacks): UI
 		gemsPill.Position = UDim2.new(1, 0, 0, if wide then 50 else 0)
 		chestButton.Position = UDim2.fromOffset(2, if wide then 150 else 168)
 		dailyButton.Position = UDim2.new(1, -2, 0, if wide then 150 else 168)
+		shopButton.Position = if wide then UDim2.fromOffset(2, 238) else UDim2.new(0.5, -42, 0, 168)
 		placePlay()
 	end)
 
@@ -980,7 +1123,7 @@ function UI.new(callbacks: Callbacks): UI
 	local hintCrates = banner(236, 300, 28, "Shoot the crates for help!", GOLD)
 
 	-- Two choices at the bottom of the screen, filled by kills.
-	local picks: { { choice: string, button: TextButton, fill: Frame, key: TextLabel, ready: boolean } } = {}
+	local picks: { { choice: string, button: TextButton, icon: GuiObject, text: TextLabel, fill: Frame, key: TextLabel, ready: boolean } } = {}
 	for index, choice in { "tower", "soldiers" } do
 		local fill = box({
 			BackgroundColor3 = GOLD,
@@ -991,16 +1134,13 @@ function UI.new(callbacks: Callbacks): UI
 		}, { corner(18), thick(0.09) })
 		local pickIcon = Icons.new(choice, UDim2.new(0.5, -32, 0, -16), UDim2.fromOffset(64, 64))
 		pickIcon.ZIndex = 2
-		local pickButton = button({ BackgroundColor3 = INK }, 18, {
-			fill,
-			pickIcon,
-			label({
-				Text = if choice == "tower" then "TOWER" else `+{Config.Picks.soldiers} MAN`,
+		local pickText = label({
+				Text = if choice == "tower" then "CROSSBOW" else `+{Config.Picks.soldiers} MAN`,
 				Position = UDim2.new(0, 6, 1, -28),
 				Size = UDim2.new(1, -12, 0, 22),
 				ZIndex = 2,
-			}),
-		})
+			})
+		local pickButton = button({ BackgroundColor3 = INK }, 18, { fill, pickIcon, pickText })
 		pickButton.Selectable = false -- a gamepad uses X and B, the stick is for steering
 		local key = label({ Position = UDim2.fromOffset(4, 3), Size = UDim2.new(1, -8, 1, -6) })
 		local keyBox = box({
@@ -1023,7 +1163,7 @@ function UI.new(callbacks: Callbacks): UI
 		pickButton.Activated:Connect(function()
 			callbacks.pick(choice)
 		end)
-		picks[index] = { choice = choice, button = pickButton, fill = fill, key = key, ready = false }
+		picks[index] = { choice = choice, button = pickButton, icon = pickIcon, text = pickText, fill = fill, key = key, ready = false }
 	end
 	local shownCharge = -1
 
@@ -1159,6 +1299,7 @@ function UI.new(callbacks: Callbacks): UI
 		soundPanel.Visible = false
 		soundLayer.Visible = screen ~= resultLayer
 		dailyLayer.Visible = false
+		shopLayer.Visible = false
 		home.Visible = screen == home
 		baseLayer.Visible = screen == baseLayer
 		hud.Visible = screen == hud
@@ -1219,6 +1360,7 @@ function UI.new(callbacks: Callbacks): UI
 		end
 		updateChest()
 		updateDaily()
+		updateShop()
 		updateBase()
 	end
 
@@ -1239,7 +1381,12 @@ function UI.new(callbacks: Callbacks): UI
 		updateChest()
 	end
 
-	function ui.showRun(_self: UI, levelNumber: number)
+	function ui.showRun(_self: UI, levelNumber: number, crossbows: boolean)
+		-- Crossbows are bought in the base first.
+		local towerPick = picks[1]
+		towerPick.fill.Visible = crossbows
+		Icons.set(towerPick.icon, if crossbows then "tower" else "lock")
+		towerPick.text.Text = if crossbows then "CROSSBOW" else "IN BASE"
 		runNumber += 1
 		local thisRun = runNumber
 		shownCoins, shownSoldiers, shownProgress, shownBest, shownRapid = -1, -1, -1, -1, -1
@@ -1423,6 +1570,8 @@ function UI.new(callbacks: Callbacks): UI
 	function ui.back(_self: UI)
 		if dailyLayer.Visible then
 			closeDaily()
+		elseif shopLayer.Visible then
+			openShop(false)
 		elseif baseLayer.Visible then
 			callbacks.base(false)
 		end

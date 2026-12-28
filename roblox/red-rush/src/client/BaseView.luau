@@ -26,7 +26,7 @@ local SPOTS: { [string]: Vector3 } = {
 	lab = Vector3.new(-8.5, 0, 9),
 	workshop = Vector3.new(8.5, 0, 9),
 }
-local NAMES: { [string]: string } = { mine = "MINE", barracks = "BARRACKS", lab = "LAB", workshop = "WORKSHOP" }
+local NAMES: { [string]: string } = { mine = "MINE", barracks = "BARRACKS", lab = "LAB", workshop = "CROSSBOWS" }
 
 local STONE = Color3.fromRGB(196, 192, 190)
 local ROCK = Color3.fromRGB(122, 116, 130)
@@ -138,8 +138,8 @@ function BUILD.workshop(add, step)
 	roof(add, 6.6, 2, 4.4, at(0, 3.4, -0.8), Color3.fromRGB(235, 96, 60))
 	add(Vector3.new(2.2, 2, 0.3), at(-1.2, 1.5, 0.9), DARK)
 	add(Vector3.new(0.5, 1.8, 1.8), at(1.7, 2.3, 1) * CFrame.Angles(0, math.rad(90), 0), GOLD, "cylinder")
-	-- One crossbow tower for each level.
-	for i = 1, math.min(2, (step + 1) // 2) do
+	-- Crossbows on display.
+	for i = 1, math.min(2, step) do
 		local x = if i == 1 then 1.8 else -1.8
 		Crossbow.build(function(role, size, offset, color, material, round)
 			if role == "loose" then
@@ -212,10 +212,7 @@ local function buildIsland(parent: Instance)
 	end
 end
 
-local function lookOf(building: string, level: number): number
-	if building == "workshop" then
-		return if level >= 2 then 3 else 1
-	end
+local function lookOf(level: number): number
 	return if level >= 7 then 3 elseif level >= 4 then 2 else 1
 end
 
@@ -236,7 +233,7 @@ local function rebuild(self: any, name: string, level: number)
 		})
 	end
 	if level > 0 then
-		BUILD[name](add, lookOf(name, level))
+		BUILD[name](add, lookOf(level))
 	else
 		emptyPlot(add)
 	end

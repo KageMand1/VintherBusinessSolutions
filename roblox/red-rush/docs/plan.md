@@ -53,6 +53,8 @@ Træk truppen til siden, skyd på kasser og horder, porte (+, x2, skade, hurtig 
 ## e) Penge på en fair måde
 
 - Sælg skins og nogle få faste fordele, hvor man ser præcis, hvad man får. Alt vigtigt skal også kunne optjenes ved at spille.
+- ✅ Første butik er bygget, men intet er sat til salg endnu. Forslaget er: startpakke 99 Robux (én gang), dobbelt mønter for altid 199, pose mønter 79, 20 diamanter 49 og 120 diamanter 199. Priser og indhold står i `Config.Shop`.
+- Når en vare er oprettet på Roblox, skrives dens id i `Config.Shop`. Varer uden id er skjult for spillere og gratis at prøve i Studio.
 - Ingen lootbokse eller lykkehjul til betaling. Roblox kræver [viste odds og tjek med PolicyService](https://create.roblox.com/docs/production/monetization/paid-random-items.md), også når man betaler med spilmønter købt for Robux.
 - Ingen falske nedtællinger og ingen købsvindue lige efter et tab. Det er vores eget valg.
 - Ikon og billeder skal [vise det rigtige spil](https://create.roblox.com/docs/production/promotion/thumbnails). Ingen våben mod seeren, voldsomt blod eller uhyggelige figurer. Vi må altså ikke lokke med scener som i reklamerne, hvis spillet ikke har dem.

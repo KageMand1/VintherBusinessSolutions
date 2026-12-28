@@ -51,8 +51,15 @@ local function repair(stored: any): Economy.Profile
 	for key, default in data do
 		local value = stored[key]
 		-- value == value rejects NaN
-		if type(value) == type(default) and value == value and value >= 0 and value < math.huge then
+		if type(default) == "number" and type(value) == "number" and value == value and value >= 0 and value < math.huge then
 			data[key] = value
+		end
+	end
+	if type(stored.receipts) == "table" then
+		for _, id in stored.receipts do
+			if type(id) == "string" then
+				table.insert(profile.receipts, id)
+			end
 		end
 	end
 	-- Counters that are used as indexes or exponents must be whole and at least 1.
@@ -141,11 +148,13 @@ function PlayerData.get(player: Player): Economy.Profile?
 	return if session then session.profile else nil
 end
 
-local function save(session: Session)
+-- Returns true when the profile is safely stored.
+local function save(session: Session): boolean
 	local profile = session.profile
 	if not profile or not session.persist then
-		return
+		return false
 	end
+	local stored = false
 	local userId = session.userId
 	-- One write at a time per user, so an older save can not land after a newer one.
 	while saving[userId] do
@@ -159,6 +168,7 @@ local function save(session: Session)
 			end)
 		end)
 		if ok then
+			stored = true
 			break
 		end
 		if attempt == SAVE_TRIES then
@@ -168,6 +178,16 @@ local function save(session: Session)
 		end
 	end
 	saving[userId] = nil
+	return stored
+end
+
+-- Saves right away, for purchases. The temporary Studio profile counts as saved.
+function PlayerData.saveNow(player: Player): boolean
+	local session = sessions[player]
+	if not session then
+		return false
+	end
+	return save(session) or (not session.persist and RunService:IsStudio())
 end
 
 -- Saves and forgets the player. Safe to call while the load is still running.

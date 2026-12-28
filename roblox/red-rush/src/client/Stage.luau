@@ -95,7 +95,7 @@ local PROPS_RISE = 80 -- they come up from below over this distance, so nothing 
 local VIEW_DEPTH = 260
 local VIEW_RISE = 25
 local LABEL_DEPTH = 125 -- signs are only shown closer than this
-local FAR_DEPTH = 140 -- further away than this, parts move only every third frame
+local FAR_DEPTH = 140 -- further away than this, parts update only every third frame
 local BULLET_HEIGHT = 1.7 * Config.Squad.scale
 local COIN_TEXTS = 12 -- the two text slots after these are kept for rewards
 local KILL_STEPS = { 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000 }
@@ -303,7 +303,7 @@ local function buildWorld(self: any)
 	for i = 0, 33 do
 		local depth = i * MARKS_LENGTH / 34
 		for _, x in { -half + 0.6, 4.25 } do
-			scroll(Figures.part(folder, Vector3.new(0.35, 0.1, 4), white), x, 0.04, depth, MARKS_LENGTH, 0)
+			scroll(Figures.part(folder, Vector3.new(0.35, 0.2, 4), white), x, 0.08, depth, MARKS_LENGTH, 0)
 		end
 		for _, side in { -1, 1 } do
 			scroll(Figures.part(folder, Vector3.new(0.6, 1.9, 0.6), white), side * (half + 1), 0.95, depth, MARKS_LENGTH, 0)
@@ -330,7 +330,7 @@ local function buildWorld(self: any)
 			else
 				prop(Vector3.new(0.5, 10, 0.5), -1, 3, white)
 				prop(Vector3.new(2.6, 3.6, 0.2), 0.4, 6, grey, "trim")
-				prop(Vector3.new(1.2, 1.2, 0.3), 0.4, 6.2, white)
+				prop(Vector3.new(1.2, 1.2, 0.8), 0.4, 6.2, white)
 				prop(Vector3.new(1.1, 1.1, 1.1), -1, 8.4, Color3.fromRGB(255, 240, 150))
 				prop(Vector3.new(2.4, 29, 2.4), -1, -15.5, stone)
 			end
@@ -369,14 +369,14 @@ local function buildWorld(self: any)
 		if i % 2 == 0 then
 			-- Bands of windows around the top floors.
 			for floor = 1, 4 do
-				add(Vector3.new(width + 0.3, 1.9, width + 0.3), CFrame.new(0, top + 0.8 - floor * 4.4, 0), "glass")
+				add(Vector3.new(width + 0.9, 1.9, width + 0.9), CFrame.new(0, top + 0.8 - floor * 4.4, 0), "glass")
 			end
 		else
 			-- Tall windows from top to bottom.
-			add(Vector3.new(width + 0.3, height - 3, width * 0.4), CFrame.new(0, middleY - 1, 0), "glass")
-			add(Vector3.new(width * 0.4, height - 3, width + 0.3), CFrame.new(0, middleY - 1, 0), "glass")
+			add(Vector3.new(width + 0.9, height - 3, width * 0.4), CFrame.new(0, middleY - 1, 0), "glass")
+			add(Vector3.new(width * 0.4, height - 3.4, width + 0.9), CFrame.new(0, middleY - 1.2, 0), "glass")
 		end
-		add(Vector3.new(width + 1, 1, width + 1), CFrame.new(0, top + 0.5, 0), "trim")
+		add(Vector3.new(width + 1.8, 1.2, width + 1.8), CFrame.new(0, top + 0.5, 0), "trim")
 		if i % 3 == 0 then
 			add(Vector3.new(0.5, 7, 0.5), CFrame.new(0, top + 4.5, 0), white)
 			add(Vector3.one * 1.3, CFrame.new(0, top + 8.4, 0), Color3.fromRGB(255, 90, 80), Enum.PartType.Ball)
@@ -400,8 +400,8 @@ local function buildWorld(self: any)
 			return
 		end
 		add(Vector3.new(7, 5, 6), CFrame.new(-1.6, top + 2.5, -1.4), "wall" .. (i % 3 + 1))
-		add(Vector3.new(5.6, 5.6, 7), CFrame.new(-1.6, top + 5, -1.4) * CFrame.Angles(0, 0, math.rad(45)), "roof")
-		add(Vector3.new(4.6, 1.6, 6.2), CFrame.new(-1.6, top + 3, -1.4), "glass")
+		add(Vector3.new(5.6, 5.6, 7.6), CFrame.new(-1.6, top + 5, -1.4) * CFrame.Angles(0, 0, math.rad(45)), "roof")
+		add(Vector3.new(4.6, 1.6, 6.8), CFrame.new(-1.6, top + 3, -1.4), "glass")
 	end
 	for i = 0, 15 do
 		local side = if i % 2 == 0 then 1 else -1
@@ -1243,12 +1243,10 @@ function Stage.render(self: Stage, sim: Sim.Sim, dt: number)
 
 	if sim.state == "running" then
 		self.scrolled += ROAD.scrollSpeed * dt
-		for index, scroller in self.scrollers do
+		for _, scroller in self.scrollers do
 			local length = scroller.length
 			local depth = ROAD_NEAR + (scroller.depth - self.scrolled - ROAD_NEAR) % length
-			if depth > FAR_DEPTH and (self.frame + index) % 3 ~= 0 then
-				continue
-			end
+			-- All parts move every frame: a building whose walls and windows move in turns flickers.
 			local hidden = 0
 			if scroller.rise > 0 then
 				hidden = scroller.rise * math.clamp((depth - ROAD_NEAR - length + PROPS_RISE) / PROPS_RISE, 0, 1)

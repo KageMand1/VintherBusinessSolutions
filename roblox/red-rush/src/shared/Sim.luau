@@ -428,7 +428,7 @@ function Sim.canPick(sim: Sim, choice: string): boolean
 	if sim.state ~= "running" or Sim.pickCharge(sim) < 1 then
 		return false
 	elseif choice == "tower" then
-		return #sim.towers < #Config.Towers.spots
+		return sim.loadout.towerUnlocked and #sim.towers < #Config.Towers.spots
 	end
 	return choice == "soldiers" and sim.soldiers < Config.Squad.max
 end
@@ -471,7 +471,7 @@ local function fireTowers(sim: Sim, dt: number)
 		if tower.cooldown > 0 or nearest.depth <= tower.depth + 2 then
 			continue
 		end
-		tower.cooldown = rules.interval
+		tower.cooldown = rules.interval / sim.loadout.towerRate
 		-- Aim where the enemy will be when the bolt arrives.
 		local speed = rules.boltSpeed
 		local time = (nearest.depth - tower.depth) / (speed + Config.Enemies[nearest.kind].speed)

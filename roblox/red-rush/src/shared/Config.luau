@@ -22,6 +22,17 @@ export type EnemyKind = {
 	bite: number, -- soldiers lost when it reaches the squad
 }
 
+export type ShopItem = {
+	name: string,
+	title: string,
+	kind: "product" | "pass",
+	id: number,
+	price: number, -- in Robux
+	chests: number,
+	gems: number,
+	once: boolean,
+}
+
 local Config = {}
 
 -- The name shown in the game. Change it here only.
@@ -133,7 +144,7 @@ Config.Level = {
 	baseHealth = 16,
 	healthGrowth = 1.93, -- per level
 	-- Shapes the curve level by level: a gentle start, then a push in the middle. Later levels use 1.
-	shapeHealth = { 0.45, 0.6, 0.8, 1, 1.4, 1.5, 1.7, 1.3 },
+	shapeHealth = { 0.45, 0.6, 0.8, 1, 1.4, 1.6, 1.8, 1.4, 1.2, 1.1, 1.3, 1.3 },
 	easeCrowd = { 0.65, 0.8, 0.9 },
 	healthRamp = 13, -- extra health at the end of a level compared with its start
 	baseCoins = 1.7,
@@ -175,15 +186,28 @@ Config.Base = {
 		mine = { base = 90, growth = 2.7, max = 10 },
 		barracks = { base = 140, growth = 2.8, max = 10 },
 		lab = { base = 200, growth = 3.4, max = 8 },
-		workshop = { base = 1800, growth = 40, max = 2 },
+		workshop = { base = 120, growth = 3.2, max = 10 }, -- the crossbows,
 	} :: { [string]: { base: number, growth: number, max: number } },
 	mineFirst = 1, -- free chests worth of coins per hour at level 1
 	mineStep = 0.5, -- extra per level
 	mineHours = 8, -- the mine is full after this long
 	mineHeadStart = 3600, -- seconds of digging already in a new mine
 	barracksDamage = 0.05, -- extra damage per level
+	crossbowRate = 0.1, -- extra shooting speed per level after the first
+	crossbowLevels = { 1, 5, 9 }, -- each of these levels adds a crossbow that stands ready from the start
 	labMeter = 0.06, -- how much faster the tower meter fills per level
 }
+
+-- What can be bought with Robux. An id of 0 means that the item does not exist on Roblox yet: it is then
+-- hidden for players, and free to try in Studio. Everything here can also be earned by playing.
+-- chests = coins, counted in free chests, so a pack is worth the same on every level.
+Config.Shop = {
+	{ name = "starter", title = "STARTER PACK", kind = "product", id = 0, price = 99, chests = 10, gems = 30, once = true },
+	{ name = "doubleCoins", title = "2X COINS", kind = "pass", id = 0, price = 199, chests = 0, gems = 0, once = true },
+	{ name = "coins", title = "BAG OF COINS", kind = "product", id = 0, price = 79, chests = 12, gems = 0, once = false },
+	{ name = "gems", title = "20 GEMS", kind = "product", id = 0, price = 49, chests = 0, gems = 20, once = false },
+	{ name = "manyGems", title = "120 GEMS", kind = "product", id = 0, price = 199, chests = 0, gems = 120, once = false },
+} :: { ShopItem }
 
 Config.SoundLevel = 5 -- volume for new players, from 0 to 10
 
