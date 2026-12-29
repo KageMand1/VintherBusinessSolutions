@@ -1,0 +1,338 @@
+{
+ "soldier": {
+  "facing": "-Z",
+  "triangles": 898,
+  "budget": 900,
+  "meshes": {
+   "soldier_body": {
+    "size": [
+     1.529,
+     2.13,
+     1.592
+    ],
+    "centre": [
+     0.026,
+     2.225,
+     -0.079
+    ],
+    "triangles": 722
+   },
+   "soldier_legL": {
+    "size": [
+     0.48,
+     1.2,
+     0.66
+    ],
+    "centre": [
+     -0.25,
+     0.6,
+     -0.08
+    ],
+    "triangles": 88,
+    "hipPivot": [
+     -0.25,
+     1.1,
+     0.0
+    ]
+   },
+   "soldier_legR": {
+    "size": [
+     0.48,
+     1.2,
+     0.66
+    ],
+    "centre": [
+     0.25,
+     0.6,
+     -0.08
+    ],
+    "triangles": 88,
+    "hipPivot": [
+     0.25,
+     1.1,
+     0.0
+    ]
+   }
+  }
+ },
+ "leader": {
+  "facing": "-Z",
+  "triangles": 900,
+  "budget": 900,
+  "meshes": {
+   "leader_body": {
+    "size": [
+     1.53,
+     2.97,
+     1.615
+    ],
+    "centre": [
+     0.025,
+     2.335,
+     -0.067
+    ],
+    "triangles": 724
+   },
+   "leader_legL": {
+    "size": [
+     0.48,
+     1.2,
+     0.66
+    ],
+    "centre": [
+     -0.25,
+     0.6,
+     -0.08
+    ],
+    "triangles": 88,
+    "hipPivot": [
+     -0.25,
+     1.1,
+     0.0
+    ]
+   },
+   "leader_legR": {
+    "size": [
+     0.48,
+     1.2,
+     0.66
+    ],
+    "centre": [
+     0.25,
+     0.6,
+     -0.08
+    ],
+    "triangles": 88,
+    "hipPivot": [
+     0.25,
+     1.1,
+     0.0
+    ]
+   }
+  }
+ },
+ "grunt": {
+  "facing": "+Z",
+  "triangles": 1094,
+  "budget": 1100,
+  "meshes": {
+   "grunt_body": {
+    "size": [
+     3.245,
+     2.895,
+     1.801
+    ],
+    "centre": [
+     -0.358,
+     2.342,
+     0.48
+    ],
+    "triangles": 874
+   },
+   "grunt_legL": {
+    "size": [
+     0.46,
+     1.232,
+     0.84
+    ],
+    "centre": [
+     0.27,
+     0.616,
+     0.2
+    ],
+    "triangles": 110,
+    "hipPivot": [
+     0.25,
+     1.1,
+     0.0
+    ]
+   },
+   "grunt_legR": {
+    "size": [
+     0.46,
+     1.232,
+     0.84
+    ],
+    "centre": [
+     -0.27,
+     0.616,
+     0.2
+    ],
+    "triangles": 110,
+    "hipPivot": [
+     -0.25,
+     1.1,
+     0.0
+    ]
+   }
+  }
+ },
+ "runner": {
+  "facing": "+Z",
+  "triangles": 946,
+  "budget": 1100,
+  "meshes": {
+   "runner_body": {
+    "size": [
+     3.209,
+     2.72,
+     2.259
+    ],
+    "centre": [
+     0.296,
+     2.36,
+     0.18
+    ],
+    "triangles": 726
+   },
+   "runner_legL": {
+    "size": [
+     0.34,
+     1.222,
+     0.765
+    ],
+    "centre": [
+     0.2,
+     0.611,
+     0.197
+    ],
+    "triangles": 110,
+    "hipPivot": [
+     0.2,
+     1.1,
+     0.0
+    ]
+   },
+   "runner_legR": {
+    "size": [
+     0.34,
+     1.222,
+     0.765
+    ],
+    "centre": [
+     -0.2,
+     0.611,
+     0.197
+    ],
+    "triangles": 110,
+    "hipPivot": [
+     -0.2,
+     1.1,
+     0.0
+    ]
+   }
+  }
+ },
+ "brute": {
+  "facing": "+Z",
+  "triangles": 1214,
+  "budget": 1800,
+  "meshes": {
+   "brute_body": {
+    "size": [
+     5.04,
+     2.8,
+     2.521
+    ],
+    "centre": [
+     -0.3,
+     2.18,
+     0.341
+    ],
+    "triangles": 994
+   },
+   "brute_legL": {
+    "size": [
+     0.72,
+     1.247,
+     1.06
+    ],
+    "centre": [
+     0.44,
+     0.623,
+     0.2
+    ],
+    "triangles": 110,
+    "hipPivot": [
+     0.44,
+     1.1,
+     0.0
+    ]
+   },
+   "brute_legR": {
+    "size": [
+     0.72,
+     1.247,
+     1.06
+    ],
+    "centre": [
+     -0.44,
+     0.623,
+     0.2
+    ],
+    "triangles": 110,
+    "hipPivot": [
+     -0.44,
+     1.1,
+     0.0
+    ]
+   }
+  }
+ },
+ "boss": {
+  "facing": "+Z",
+  "triangles": 1774,
+  "budget": 3500,
+  "meshes": {
+   "boss_body": {
+    "size": [
+     4.84,
+     4.13,
+     3.23
+    ],
+    "centre": [
+     0.0,
+     2.405,
+     0.145
+    ],
+    "triangles": 1466
+   },
+   "boss_legL": {
+    "size": [
+     0.8,
+     1.25,
+     1.14
+    ],
+    "centre": [
+     0.48,
+     0.625,
+     0.2
+    ],
+    "triangles": 154,
+    "hipPivot": [
+     0.48,
+     1.1,
+     0.0
+    ]
+   },
+   "boss_legR": {
+    "size": [
+     0.8,
+     1.25,
+     1.14
+    ],
+    "centre": [
+     -0.48,
+     0.625,
+     0.2
+    ],
+    "triangles": 154,
+    "hipPivot": [
+     -0.48,
+     1.1,
+     0.0
+    ]
+   }
+  }
+ }
+}

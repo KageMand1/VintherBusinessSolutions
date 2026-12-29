@@ -1,0 +1,346 @@
+{
+ "gun1": {
+  "file": "gun1.glb",
+  "size": [
+   0.36,
+   1.14,
+   1.412
+  ],
+  "center": [
+   0.0,
+   0.16,
+   -0.314
+  ],
+  "triangles": 224,
+  "weapon": "Pistol",
+  "muzzle": [
+   0,
+   0.46,
+   -1.02
+  ]
+ },
+ "gun2": {
+  "file": "gun2.glb",
+  "size": [
+   0.414,
+   1.44,
+   2.277
+  ],
+  "center": [
+   0.0,
+   -0.027,
+   -0.229
+  ],
+  "triangles": 344,
+  "weapon": "SMG",
+  "muzzle": [
+   0,
+   0.378,
+   -1.368
+  ]
+ },
+ "gun3": {
+  "file": "gun3.glb",
+  "size": [
+   0.634,
+   0.936,
+   2.769
+  ],
+  "center": [
+   0.0,
+   0.116,
+   -0.482
+  ],
+  "triangles": 384,
+  "weapon": "Shotgun",
+  "muzzle": [
+   0,
+   0.413,
+   -1.866
+  ]
+ },
+ "gun4": {
+  "file": "gun4.glb",
+  "size": [
+   0.402,
+   1.535,
+   3.075
+  ],
+  "center": [
+   0.0,
+   0.161,
+   -0.496
+  ],
+  "triangles": 348,
+  "weapon": "Rifle",
+  "muzzle": [
+   0,
+   0.344,
+   -2.034
+  ]
+ },
+ "gun5": {
+  "file": "gun5.glb",
+  "size": [
+   0.936,
+   1.974,
+   3.044
+  ],
+  "center": [
+   0.0,
+   0.324,
+   -1.067
+  ],
+  "triangles": 396,
+  "weapon": "Minigun",
+  "muzzle": [
+   0,
+   0.449,
+   -2.589
+  ]
+ },
+ "gun6": {
+  "file": "gun6.glb",
+  "size": [
+   0.565,
+   1.467,
+   3.762
+  ],
+  "center": [
+   0.0,
+   0.365,
+   -0.864
+  ],
+  "triangles": 400,
+  "weapon": "Railgun",
+  "muzzle": [
+   0,
+   0.405,
+   -2.745
+  ]
+ },
+ "crate": {
+  "file": "crate.glb",
+  "size": [
+   7.01,
+   4.53,
+   4.425
+  ],
+  "center": [
+   0.0,
+   2.265,
+   0.018
+  ],
+  "triangles": 484
+ },
+ "gate_frame": {
+  "file": "gate_frame.glb",
+  "size": [
+   24.7,
+   7.4,
+   1.5
+  ],
+  "center": [
+   0.0,
+   3.7,
+   0.0
+  ],
+  "triangles": 562
+ },
+ "tower": {
+  "file": "tower.glb",
+  "size": [
+   4.25,
+   10.92,
+   4.25
+  ],
+  "center": [
+   0.0,
+   5.46,
+   0.0
+  ],
+  "triangles": 286
+ },
+ "tower_trim": {
+  "file": "tower.glb",
+  "size": [
+   4.4,
+   5.38,
+   4.4
+  ],
+  "center": [
+   0.0,
+   7.99,
+   0.0
+  ],
+  "triangles": 208
+ },
+ "banner": {
+  "file": "banner.glb",
+  "size": [
+   3.4,
+   8.45,
+   1.663
+  ],
+  "center": [
+   0.0,
+   4.225,
+   0.0
+  ],
+  "triangles": 376
+ },
+ "banner_trim": {
+  "file": "banner.glb",
+  "size": [
+   2.5,
+   4.278,
+   0.2
+  ],
+  "center": [
+   0.0,
+   5.081,
+   0.36
+  ],
+  "triangles": 80
+ },
+ "lamp": {
+  "file": "lamp.glb",
+  "size": [
+   1.755,
+   7.68,
+   1.755
+  ],
+  "center": [
+   0.0,
+   3.84,
+   0.0
+  ],
+  "triangles": 326
+ },
+ "rock_a": {
+  "file": "rock_a.glb",
+  "size": [
+   7.256,
+   4.8,
+   3.558
+  ],
+  "center": [
+   0.772,
+   12.35,
+   -0.077
+  ],
+  "triangles": 172
+ },
+ "rock_a_trim": {
+  "file": "rock_a.glb",
+  "size": [
+   12.701,
+   9.95,
+   12.889
+  ],
+  "center": [
+   -0.21,
+   4.975,
+   -0.025
+  ],
+  "triangles": 102
+ },
+ "rock_b": {
+  "file": "rock_b.glb",
+  "size": [
+   7.135,
+   5.015,
+   6.8
+  ],
+  "center": [
+   -0.403,
+   11.22,
+   0.08
+  ],
+  "triangles": 154
+ },
+ "rock_b_trim": {
+  "file": "rock_b.glb",
+  "size": [
+   12.978,
+   9.15,
+   12.444
+  ],
+  "center": [
+   -0.026,
+   4.575,
+   -0.72
+  ],
+  "triangles": 124
+ },
+ "coin": {
+  "file": "coin.glb",
+  "size": [
+   2.2,
+   2.2,
+   0.62
+  ],
+  "center": [
+   0.0,
+   1.1,
+   0.0
+  ],
+  "triangles": 164
+ },
+ "gem": {
+  "file": "gem.glb",
+  "size": [
+   2.0,
+   2.05,
+   1.6
+  ],
+  "center": [
+   0.0,
+   1.025,
+   0.0
+  ],
+  "triangles": 32
+ },
+ "chest_closed": {
+  "file": "chest_closed.glb",
+  "size": [
+   4.36,
+   3.084,
+   3.32
+  ],
+  "center": [
+   0.0,
+   1.542,
+   0.06
+  ],
+  "triangles": 528
+ },
+ "chest_open": {
+  "file": "chest_open.glb",
+  "size": [
+   4.36,
+   4.777,
+   4.7
+  ],
+  "center": [
+   0.0,
+   2.388,
+   -0.75
+  ],
+  "triangles": 814
+ },
+ "cannon_turret": {
+  "file": "cannon_turret.glb",
+  "size": [
+   5.0,
+   4.2,
+   7.25
+  ],
+  "center": [
+   0.0,
+   2.1,
+   1.025
+  ],
+  "triangles": 890
+ }
+}
