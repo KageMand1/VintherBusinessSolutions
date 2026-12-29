@@ -24,7 +24,7 @@ local SPOTS: { [string]: Vector3 } = {
 	mine = Vector3.new(-8.5, 0, -9),
 	barracks = Vector3.new(8.5, 0, -9),
 	lab = Vector3.new(-8.5, 0, 9),
-	workshop = Vector3.new(8.5, 0, 9),
+	workshop = Vector3.new(7.9, 0, 9),
 }
 local NAMES: { [string]: string } = { mine = "MINE", barracks = "BARRACKS", lab = "LAB", workshop = "CROSSBOWS" }
 

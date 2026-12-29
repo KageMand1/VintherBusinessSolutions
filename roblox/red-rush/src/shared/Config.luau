@@ -144,8 +144,8 @@ Config.Level = {
 	baseHealth = 16,
 	healthGrowth = 1.93, -- per level
 	-- Shapes the curve level by level: a gentle start, then a push in the middle. Later levels use 1.
-	shapeHealth = { 0.45, 0.6, 0.8, 1, 1.4, 1.6, 1.8, 1.4, 1.2, 1.1, 1.3, 1.3 },
-	easeCrowd = { 0.65, 0.8, 0.9 },
+	shapeHealth = { 0.45, 0.42, 0.65, 1, 1.4, 1.6, 1.8, 1.4, 1.2, 1.1, 1.3, 1.3 },
+	easeCrowd = { 0.65, 0.65, 0.8 },
 	healthRamp = 13, -- extra health at the end of a level compared with its start
 	baseCoins = 1.7,
 	coinGrowth = 1.5, -- per level

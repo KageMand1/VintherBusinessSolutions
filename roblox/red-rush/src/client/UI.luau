@@ -102,9 +102,9 @@ local BUILDINGS: { [string]: BuildingStyle } = {
 	lab = {
 		icon = "rate",
 		title = "LAB",
-		pitch = "Faster tower meter",
+		pitch = "Faster help in runs",
 		effect = function(profile)
-			return `+{math.floor(Config.Base.labMeter * profile.lab * 100 + 0.5)}% meter`
+			return `+{math.floor(Config.Base.labMeter * profile.lab * 100 + 0.5)}% faster help`
 		end,
 	},
 	workshop = {
@@ -439,9 +439,12 @@ function UI.new(callbacks: Callbacks): UI
 		end
 	end)
 
+	local shopOpen = false
 	local function toast(text: string)
 		toastFade:Cancel()
 		toastText.Text = text
+		-- Above the shop panel while it is open, so it does not cover the offers.
+		toastBox.Position = UDim2.new(0.5, 0, 0, if shopOpen then 0 elseif wide then 148 else 256)
 		toastBox.GroupTransparency = 0
 		toastBox.Visible = true
 		toastFade:Play()
@@ -746,6 +749,7 @@ function UI.new(callbacks: Callbacks): UI
 
 	local function openShop(open: boolean)
 		updateShop()
+		shopOpen = open
 		shopLayer.Visible = open
 		dim.Visible = open
 		home.Visible = not open
@@ -813,9 +817,9 @@ function UI.new(callbacks: Callbacks): UI
 		bestBar.Position = UDim2.new(0.5, 0, 0, if wide then 120 else 132)
 		coinsPill.Position = UDim2.new(1, if wide then 0 else -128, 0, if wide then 4 else 0)
 		gemsPill.Position = UDim2.new(1, 0, 0, if wide then 50 else 0)
-		chestButton.Position = UDim2.fromOffset(2, if wide then 150 else 168)
-		dailyButton.Position = UDim2.new(1, -2, 0, if wide then 150 else 168)
-		shopButton.Position = if wide then UDim2.fromOffset(2, 238) else UDim2.new(0.5, -42, 0, 168)
+		chestButton.Position = UDim2.fromOffset(2, if wide then 138 else 168)
+		dailyButton.Position = UDim2.new(1, -2, 0, if wide then 138 else 168)
+		shopButton.Position = if wide then UDim2.fromOffset(2, 226) else UDim2.new(0.5, -42, 0, 168)
 		placePlay()
 	end)
 
